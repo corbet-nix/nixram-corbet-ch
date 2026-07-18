@@ -29,8 +29,9 @@ The `ram * 2` multiplier below 2G is extrapolated. The `ram / 2` taper from
 zram-generator defaults scale disksize to full RAM capacity, capped at 8G
 (`min(ram, 8192)`). Pop!_OS's own default settings ship a 16 GiB ceiling.
 zram-generator's own upstream documentation recommends disksize fractions "in
-the range 0.1–0.5" of RAM — nixram's curve deliberately exceeds that range at
-every tier, up to 2x RAM on the smallest levels.
+the range 0.1–0.5" of RAM — nixram's curve deliberately exceeds that range on
+the small and mid tiers — up to 2x RAM on the smallest levels — before the
+10G+ /2 taper and 16 GiB cap bring it back inside (down to ≤25% of RAM by 64G).
 
 This is deliberate, not an oversight. Under nixram's resident-limit model,
 disksize is only the *virtual* ceiling; the real physical budget is
@@ -63,9 +64,12 @@ is to keep the actual physical spend inside a conservative fraction of total
 RAM at every tier — `ram / 2` on the smallest tiers, where headroom is scarce
 and every MiB has to be accounted for, tapering to 35% on multi-GB tiers,
 where there's more slack to share between application memory and the
-compressed pool. At 64G and above it is deliberately unset: by that point the
+compressed pool. At 64G and above it is deliberately unset: at those anchor sizes the
 disksize formula ([1]) already caps the virtual ceiling at ≤25% of RAM on its
-own, and an additional physical cap was judged redundant. This is flagged as
+own, and an additional physical cap was judged redundant. Note that this
+holds AT the anchors — a machine that rounded up into the tier sees a larger
+fraction (a 33 GiB box gets a 16 GiB ceiling, ~48% of its RAM, with no
+physical cap behind it), which is the rounding caveat in `faq.md`. This is flagged as
 an open question, not a settled position — see `experiments/README.md`.
 
 **Source:** zram-generator's own upstream docs (the `zram-resident-limit` /
@@ -243,7 +247,7 @@ algorithm `zstd(level=12)`; off by default at 256M.
 `CONFIG_ZRAM_MULTI_COMP` exposes `recompress` and `idle` controls under
 `/sys/block/zramN/`, but the kernel never triggers recompression on its own —
 userspace has to drive it. The two-phase timer design, the "daily" cadence,
-and the `zstd(level=19)` idle-tier choice are all nixram's own extrapolated
+and the `zstd(level=12)` idle-tier choice are all nixram's own extrapolated
 design.
 
 **Reasoning:** a naive "mark idle, then immediately recompress what's marked
