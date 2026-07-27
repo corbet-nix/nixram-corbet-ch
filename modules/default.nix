@@ -29,7 +29,7 @@
 with lib;
 
 let
-  cfg = config.services.nixram;
+  cfg = config.nixram;
   levelsData = import ../levels.nix;
   inherit (levelsData) levelNames levels;
 
@@ -47,7 +47,7 @@ in
     ./sysctls.nix
   ];
 
-  options.services.nixram = {
+  options.nixram = {
     enable = mkEnableOption "coherent memory-pressure tuning (zram/zswap + oomd + sysctls) for a given RAM level";
 
     level = mkOption {
@@ -71,7 +71,7 @@ in
 
         a tiny script that reads `/proc/meminfo` on the machine you run
         it on and prints the matching level plus a ready-to-paste
-        `services.nixram.level = "...";` line. Run it once on the
+        `nixram.level = "...";` line. Run it once on the
         target machine, paste the result into your config, and commit
         it like any other hardware fact. This is "detect once, paste
         once" -- a manual step you commit, not an automated pipeline;
@@ -99,6 +99,15 @@ in
         `zram` and `zswap` are deliberately mutually exclusive (not
         offered as a combination): double-compression, no sourced
         benefit. See docs/faq.md.
+
+        That exclusivity is ENFORCED, not merely documented: `zram` mode
+        actively turns zswap OFF (`zswap.enabled=0` on the kernel command
+        line, plus a switch-time runtime write). This matters because a
+        kernel built with CONFIG_ZSWAP_DEFAULT_ON=y arms zswap before
+        userspace exists, with no cmdline parameter and nothing in any
+        config file to point at -- so on those kernels "don't configure
+        both" was never enough to prevent both from RUNNING. `none` does
+        not touch zswap either way: it means "no swap-medium opinion".
       '';
     };
 
@@ -150,7 +159,7 @@ in
       description = ''
         Escape hatch: override the level's primary (synchronous, write-path)
         compression algorithm. Level defaults: `zstd(level=3)` with no
-        recompression at all at 256M/512M/1G (Julian's own instruction:
+        recompression at all at 256M/512M/1G (the operator's own instruction:
         "everything up to a GB goes to zstd primary and done"); `lz4`
         paired with `zstd(level=3)` recompression from 2G up -- see
         docs/rationale.md [9] for why the split falls at the 1G/2G
@@ -187,7 +196,7 @@ in
       description = ''
         systemd OnCalendar= expression for how often the recompression
         timer CHECKS whether to act -- not how often it actually
-        recompresses. Cadence is idle-gated (Julian's explicit policy:
+        recompresses. Cadence is idle-gated (the operator's explicit policy:
         "whenever there is idle time", not a fixed schedule): every firing
         reads CPU PSI first and does nothing unless the box is genuinely
         quiet right now, so a busy box simply defers to its next idle
@@ -207,7 +216,7 @@ in
         Ships a systemd timer that watches memory PSI and temporarily
         raises `vm.swappiness` above the level's low reluctant baseline
         during genuine, sustained memory pressure -- then lowers it back
-        once the pressure has genuinely passed. Julian's own design
+        once the pressure has genuinely passed. the operator's own design
         intent: "swap is for overflow when upgrades run or whatever, or
         for icecold pages" -- a low static swappiness serves that on its
         own most of the time, but a real overflow event (a deploy spike,
@@ -272,7 +281,7 @@ in
     zswap.maxPoolPercent = mkOption {
       type = types.ints.between 1 100;
       default = 30;
-      description = "Percent of total RAM the compressed zswap pool may occupy. The kernel's own upstream default is 20, deliberately not raised on the reasoning that the zswap pool competes with the SAME RAM as running applications, not disk I/O, so a bigger pool has a real opportunity cost -- but this project's own real zswap box (elitebook) runs 30 in production (raised from 25), treating the pool as a hot cache that should churn on bursty activity rather than a conservative reservation. Directed: adapted to match the real deployment rather than the untested upstream default.";
+      description = "Percent of total RAM the compressed zswap pool may occupy. The kernel's own upstream default is 20, deliberately not raised on the reasoning that the zswap pool competes with the SAME RAM as running applications, not disk I/O, so a bigger pool has a real opportunity cost -- but this project's own real zswap box (the reference laptop) runs 30 in production (raised from 25), treating the pool as a hot cache that should churn on bursty activity rather than a conservative reservation. Directed: adapted to match the real deployment rather than the untested upstream default.";
     };
 
     zswap.acceptThresholdPercent = mkOption {
@@ -462,19 +471,19 @@ in
       {
         assertion = cfg.level != null;
         message = ''
-          services.nixram.level must be set explicitly -- there is no
+          nixram.level must be set explicitly -- there is no
           eval-time auto-detection by design (Nix evaluation is pure
           and static; it cannot read a target machine's live
           /proc/meminfo). Run `nix run <flake>#detect-level` on the
           target machine once, then paste the printed
-          `services.nixram.level = "...";` line into your
+          `nixram.level = "...";` line into your
           configuration.
         '';
       }
       {
         assertion = cfg.mode == "zswap" -> config.swapDevices != [ ];
         message = ''
-          services.nixram.mode = "zswap" requires at least one real
+          nixram.mode = "zswap" requires at least one real
           swapDevices entry -- zswap is a compressed CACHE in front of
           disk-backed swap, not a swap device itself. Without a backing
           swap device, zswap.enabled=1 is a no-op.
@@ -486,7 +495,7 @@ in
           || activeLevel.zram.recompressionAlgorithm != null
         );
         message = ''
-          services.nixram.zram.recompressionTimer.enable = true has no
+          nixram.zram.recompressionTimer.enable = true has no
           effect at level "${activeLevelName}": its recompressionAlgorithm
           is null (the 256M/512M/1G default -- primary-only compression,
           no secondary idle-pass algorithm is ever registered on the
@@ -506,8 +515,8 @@ in
           && cfg.zram.compressionAlgorithmOverride == null
         );
         message = ''
-          services.nixram.zram.* override option(s) are set but
-          services.nixram.mode is "${cfg.mode}", not "zram" -- these
+          nixram.zram.* override option(s) are set but
+          nixram.mode is "${cfg.mode}", not "zram" -- these
           options are silently inert outside zram mode (modules/zram.nix's
           whole config block is gated on mode == "zram"). Either set
           mode = "zram", or remove the zram.* override(s), so a leftover
@@ -529,7 +538,7 @@ in
           && !(cfg.oomd.sacrificialSlices ? "user")
           && !(cfg.oomd.sacrificialSlices ? "user.slice");
         message = ''
-          services.nixram.oomd.sacrificialSlices must not use the reserved
+          nixram.oomd.sacrificialSlices must not use the reserved
           names "-" / "-.slice" or "user" / "user.slice" -- those are the
           two slices this module itself already manages (the box-wide PSI
           root and user slices). A sacrificialSlices entry with either name
@@ -547,7 +556,7 @@ in
         assertion = !(cfg.oomd.units ? "nixram-pressure-diagnostics")
           && !(cfg.oomd.units ? "nixram-pressure-diagnostics.service");
         message = ''
-          services.nixram.oomd.units must not use the reserved name
+          nixram.oomd.units must not use the reserved name
           "nixram-pressure-diagnostics" (with or without the ".service"
           suffix) -- that is this module's own internal PSI diagnostics
           service name. A unit entry with that name would be silently

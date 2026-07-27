@@ -21,8 +21,8 @@
 #     auto-fix" philosophy applied here).
 #   - CachyOS ships a udev rule (`/usr/lib/udev/rules.d/30-zram.rules`) that
 #     DISABLES zswap the moment it detects any zram device -- confirmed
-#     directly from elitebook's own knowledge base
-#     (knowledge/fleet/elitebook/responsiveness.md). A box can have the right
+#     directly from the reference laptop's own knowledge base
+#     (the reference deployment's own notes). A box can have the right
 #     cmdline params AND still end up with zswap silently off if that rule
 #     isn't overridden. This check's failure message names that gotcha
 #     explicitly, not just "add these cmdline params" -- the same class of
@@ -32,7 +32,7 @@
 { lib, config, ... }:
 
 let
-  cfg = config.services.nixram;
+  cfg = config.nixram;
 
   checkScript = ''
     set -euo pipefail
@@ -101,7 +101,7 @@ let
 
     if [ "$fail" != "0" ]; then
       echo "" >&2
-      echo "nixram: services.nixram.mode = \"zswap\" requires zswap already active with these" >&2
+      echo "nixram: nixram.mode = \"zswap\" requires zswap already active with these" >&2
       echo "values, set via the KERNEL COMMAND LINE -- system-manager cannot set this itself" >&2
       echo "(it never touches the bootloader; this is the one piece of nixram's zswap profile" >&2
       echo "that stays a manual, one-time step, same spirit as 'nix run <flake>#detect-level')." >&2
@@ -115,7 +115,7 @@ let
       echo "distro sharing its cachyos-settings package), check for a udev rule that disables" >&2
       echo "zswap whenever a zram device is detected --" >&2
       echo "/usr/lib/udev/rules.d/30-zram.rules. Override it with an EMPTY file at" >&2
-      echo "/etc/udev/rules.d/30-zram.rules (same fix elitebook's own real deployment uses)." >&2
+      echo "/etc/udev/rules.d/30-zram.rules (same fix the reference laptop's own real deployment uses)." >&2
       exit 1
     fi
 

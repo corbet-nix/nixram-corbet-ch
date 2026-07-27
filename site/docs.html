@@ -193,7 +193,7 @@
   <p><strong>3. Import the module and declare the level.</strong></p>
   <pre><code>imports = [ inputs.nixram.nixosModules.nixram ];
 
-services.nixram = {
+nixram = {
   enable = true;
   level = "4G";
 };</code></pre>
@@ -201,7 +201,7 @@ services.nixram = {
   <p>That is the whole configuration. There is no build-time detection and no default level: Nix builds cannot read the target machine's live memory, so the level is a fact you detect once and commit, like a disk UUID. Enabling the module without a level is a hard build error with a message pointing at the fix.</p>
 
   <p><strong>On a laptop with a swap partition you keep</strong>, or one that hibernates to it, add the zswap mode instead. It needs at least one entry in <code>swapDevices</code>, and it takes effect on the next boot rather than on rebuild.</p>
-  <pre><code>services.nixram = {
+  <pre><code>nixram = {
   enable = true;
   level = "16G";
   mode = "zswap";
@@ -570,7 +570,7 @@ systemctl status systemd-oomd # the watchdog, where the level arms it</code></pr
         <tr>
           <th scope="row"><code>vm.swappiness</code></th>
           <td>25</td>
-          <td><abbr class="mark m-d" title="Stated directly by the maintainer">D</abbr> No longer a reasoned midpoint &mdash; the maintainer's own stated figure, sourced from the one machine that actually runs zswap in production (a mixed workload that needs anonymous memory to stay resident rather than get evicted to a disk-backed cache). An earlier version of this profile used 120, a reasoned midpoint between the plain-disk kernel default (60) and zram's eager tiers' value at the time (130), never checked against any real deployment. Naming the real box directly &mdash; "the only zswap box is elitebook" &mdash; replaced it with 25, this project's own real, sourced fleet data point. The original argument for that number was that a zswap cache miss is a real disk read, worse than anything zram faces, so zswap should be more reluctant than zram's reluctant tiers &mdash; which at the time rested at a flat 60. That comparison point is gone: zram's reluctant tiers now rest at 10 (see <a href="#constants">above</a>), so 25 sits numerically <em>above</em> zram's resting floor, not below it. This is stated as an honest, unresolved tension rather than patched by inventing a lower number: 25 remains this project's own real, measured production value regardless of what zram's resting value does.</td>
+          <td><abbr class="mark m-d" title="Stated directly by the maintainer">D</abbr> No longer a reasoned midpoint &mdash; the maintainer's own stated figure, sourced from the one machine that actually runs zswap in production (a mixed workload that needs anonymous memory to stay resident rather than get evicted to a disk-backed cache). An earlier version of this profile used 120, a reasoned midpoint between the plain-disk kernel default (60) and zram's eager tiers' value at the time (130), never checked against any real deployment. Naming the real box directly &mdash; "the only zswap box is the reference laptop" &mdash; replaced it with 25, this project's own real, sourced fleet data point. The original argument for that number was that a zswap cache miss is a real disk read, worse than anything zram faces, so zswap should be more reluctant than zram's reluctant tiers &mdash; which at the time rested at a flat 60. That comparison point is gone: zram's reluctant tiers now rest at 10 (see <a href="#constants">above</a>), so 25 sits numerically <em>above</em> zram's resting floor, not below it. This is stated as an honest, unresolved tension rather than patched by inventing a lower number: 25 remains this project's own real, measured production value regardless of what zram's resting value does.</td>
         </tr>
         <tr>
           <th scope="row"><code>vm.page-cluster</code></th>
@@ -580,7 +580,7 @@ systemctl status systemd-oomd # the watchdog, where the level arms it</code></pr
         <tr>
           <th scope="row"><code>vm.watermark_scale_factor</code></th>
           <td>50, flat at every RAM size</td>
-          <td><abbr class="mark m-d" title="Stated directly by the maintainer">D</abbr> Not the zram table's taper, and no longer Pop!_OS's own flat 125 either &mdash; that was a plausible-sounding substitute for a laptop/desktop's shorter-lived pressure pattern, reasoned but never actually checked against this project's own real zswap box. What elitebook actually ran in production was 100, and a real incident showed that number amplifying a reclaim feedback loop under CPU contention; asked directly, the corrected production value is half of that, 50. 50 is this project's own real, incident-tested data point.</td>
+          <td><abbr class="mark m-d" title="Stated directly by the maintainer">D</abbr> Not the zram table's taper, and no longer Pop!_OS's own flat 125 either &mdash; that was a plausible-sounding substitute for a laptop/desktop's shorter-lived pressure pattern, reasoned but never actually checked against this project's own real zswap box. What the reference laptop actually ran in production was 100, and a real incident showed that number amplifying a reclaim feedback loop under CPU contention; asked directly, the corrected production value is half of that, 50. 50 is this project's own real, incident-tested data point.</td>
         </tr>
         <tr>
           <th scope="row">Watchdog pressure duration</th>
@@ -601,7 +601,7 @@ systemctl status systemd-oomd # the watchdog, where the level arms it</code></pr
 <!-- OPTIONS -->
 <div class="docs-section" id="options">
   <h2>Option reference</h2>
-  <p>All under <code>services.nixram.</code></p>
+  <p>All under <code>nixram.</code></p>
 
   <div class="table-scroll">
     <table class="level-table wide-table">

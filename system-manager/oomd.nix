@@ -15,7 +15,7 @@
 #     unit's serviceConfig (sshd.service is pacman-owned here, not declared
 #     by this config at all), so every field renders as a line in a
 #     `<unit>.d/` systemd drop-in file instead -- systemd's own native
-#     override mechanism, exactly the pattern elitebook's own
+#     override mechanism, exactly the pattern the reference laptop's own
 #     `oomd.conf.d/99-ai-workload.conf` already proves works for a different
 #     unit under this same tool.
 #
@@ -33,7 +33,7 @@
 with lib;
 
 let
-  cfg = config.services.nixram;
+  cfg = config.nixram;
   levelsData = import ../levels.nix;
   inherit (levelsData) levelNames levels;
 
@@ -41,7 +41,7 @@ let
   activeLevel = levels.${activeLevelName};
 
   # Same override as modules/oomd.nix: zswap's real deployment cuts the
-  # duration to 3s (from the shared 30s default), directed from Julian's
+  # duration to 3s (from the shared 30s default), directed from the operator's
   # "adapt to what it has now" instruction -- see rationale.md [10].
   zswapOomdPressureDurationSec = 3;
 
