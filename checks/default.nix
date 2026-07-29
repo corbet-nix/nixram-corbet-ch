@@ -103,6 +103,15 @@ let
     nixram.zram.compressionAlgorithmOverride = "lzo-rle";
   };
 
+  # For the zram-drift checks below. `mode` is pinned explicitly rather than left to the level's
+  # default so the drift unit is guaranteed to exist -- a level whose default moved away from
+  # "zram" would otherwise turn these checks into an eval error about a missing attribute rather
+  # than the failure they are written to report.
+  cfg-drift = evalFor {
+    nixram.level = "64G";
+    nixram.mode = "zram";
+  };
+
   # zswap's own overrides (acceptThresholdPercent/shrinkerEnabled/diskMedium)
   # and oomd's (units/minFreeKbytesOverride/pressureDiagnostics) -- none of
   # these were ever set away from their defaults by any check.
@@ -450,6 +459,35 @@ let
       (lib.hasInfix "CONFIG_ZSWAP=n" cfg-4G.systemd.services."nixram-zswap-disable".script)
       "script: ${cfg-4G.systemd.services."nixram-zswap-disable".script}")
 
+    # ORDERING-CYCLE GUARD (2026-07-29 incident). Ordering this unit before
+    # systemd-zram-setup@zram0.service places it in the EARLY BOOT chain, but a
+    # service's default dependencies also add an implicit After=basic.target --
+    # and basic.target comes after sysinit.target, which that same chain feeds.
+    # The result is a cycle, and systemd resolves cycles by DELETING a job of its
+    # choosing. On a fleet host it deleted suid-sgid-wrappers.service: /run/wrappers
+    # was never populated, PAM's unix_chkpwd helper did not exist, and every
+    # authentication path failed at once -- ssh AND console. The machine booted
+    # fine and served k3s and NFS while being impossible to log into, and nothing
+    # in the failure named nixram. Never let this default come back.
+    (check "mode-zram/runtime-disable-breaks-default-deps"
+      ((cfg-4G.systemd.services."nixram-zswap-disable".unitConfig.DefaultDependencies or true) == false)
+      "unitConfig: ${builtins.toJSON (cfg-4G.systemd.services."nixram-zswap-disable".unitConfig or {})}")
+
+    # DefaultDependencies=false also drops the implicit shutdown ordering, which
+    # must then be supplied by hand or the unit is not stopped cleanly.
+    (check "mode-zram/runtime-disable-keeps-shutdown-ordering"
+      (lib.elem "shutdown.target" (cfg-4G.systemd.services."nixram-zswap-disable".before or [ ])
+        && lib.elem "shutdown.target" (cfg-4G.systemd.services."nixram-zswap-disable".conflicts or [ ]))
+      "before: ${builtins.toJSON (cfg-4G.systemd.services."nixram-zswap-disable".before or [ ])} conflicts: ${builtins.toJSON (cfg-4G.systemd.services."nixram-zswap-disable".conflicts or [ ])}")
+
+    # The unit must still be pulled in by a normal target so it ALSO runs at
+    # `switch` time on an already-booted host -- the gap it exists to close.
+    # Fixing the cycle by making it wantedBy the zram-setup unit instead would
+    # fix boot and silently lose that.
+    (check "mode-zram/runtime-disable-still-runs-at-switch"
+      (lib.elem "multi-user.target" (cfg-4G.systemd.services."nixram-zswap-disable".wantedBy or [ ]))
+      "wantedBy: ${builtins.toJSON (cfg-4G.systemd.services."nixram-zswap-disable".wantedBy or [ ])}")
+
     # mode="none" must NOT touch zswap either way -- it means "no swap-medium
     # opinion", and two real fleet hosts run mode="none" precisely to adopt
     # only the oomd layer. Silently disabling their zswap would be a
@@ -757,6 +795,42 @@ let
     (check "oomd-disabled/root-slice-not-armed"
       (cfg-oomd-disabled-with-ladder-unit.systemd.slices."-".sliceConfig == { })
       "got: ${builtins.toJSON cfg-oomd-disabled-with-ladder-unit.systemd.slices."-".sliceConfig}")
+
+    # --- zram-drift: the checker's own dependencies (2026-07-29) ------------
+    # The drift unit declares no `path`, so it gets systemd's default: coreutils, findutils,
+    # gnugrep, gnused, systemd, util-linux -- and NOT gawk. A version of this script parsed
+    # mm_stat and the declared algorithm with `awk`; on a real host both calls died with
+    # "awk: command not found", the parsed values came back empty, and the unit reported
+    # RESIDENT LIMIT NOT APPLIED and ALGORITHM MISMATCH against a device that matched the
+    # declaration to the byte.
+    #
+    # This is the failure mode a checker must never have: unable to run, yet indistinguishable
+    # from having run and found drift. The remedy it prints is `swapoff` on a live swap device,
+    # so a false positive costs an operator a memory-pressure incident. Hence a test on the
+    # rendered text, not just on behaviour.
+    #
+    # A blunt substring test on purpose: it cannot tell a call from a comment, so the rendered
+    # script may not so much as MENTION the tool. That is the useful strictness here -- the
+    # alternative is a pattern that tries to recognise invocations and quietly stops matching the
+    # day someone writes `| awk ...` in a shape it did not anticipate. The history belongs in the
+    # Nix-level comments (which do not render into the script), not in the script's own text.
+    (check "zram-drift/script-calls-no-awk"
+      (!(lib.hasInfix "awk" cfg-drift.systemd.services.nixram-zram-drift.script))
+      "the rendered drift script still references awk, which is absent from the unit's PATH")
+
+    # The declared primary algorithm is a build-time constant. It belongs in the script already
+    # resolved -- recomputing it at runtime is what put a text-processing tool on this path.
+    (check "zram-drift/primary-algorithm-resolved-at-eval"
+      (lib.hasInfix
+        "want=${lib.escapeShellArg (lib.head (lib.splitString "(" (lib.head (lib.splitString " " cfg-drift.services.zram-generator.settings.zram0.compression-algorithm))))}"
+        cfg-drift.systemd.services.nixram-zram-drift.script)
+      "declared: ${builtins.toJSON cfg-drift.services.zram-generator.settings.zram0.compression-algorithm}")
+
+    # `$(cat ...)` on recomp_algorithm warns "ignored null byte in input" every run: the kernel
+    # NUL-pads the attribute. Reading the first line with a builtin is silent.
+    (check "zram-drift/recomp-algorithm-read-without-command-substitution"
+      (!(lib.hasInfix "recomp=$(cat" cfg-drift.systemd.services.nixram-zram-drift.script))
+      "recomp_algorithm is still read via command substitution, which warns on the kernel's NUL padding")
   ]
   ++ levelMatrixChecks;
 
