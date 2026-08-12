@@ -52,6 +52,10 @@ let
   cfg-512M = evalFor { nixram.level = "512M"; };
   cfg-1G = evalFor { nixram.level = "1G"; };
   cfg-128G = evalFor { nixram.level = "128G"; };
+  cfg-sysctl-reapply-disabled = evalFor {
+    nixram.level = "512M";
+    nixram.sysctls.reapplyBridge.enable = false;
+  };
   cfg-sizing-virtual = evalFor {
     nixram.level = "4G";
     nixram.zram.sizing = "virtual";
@@ -428,6 +432,14 @@ let
     (check "level-256M/vfs-cache-pressure-on-dire-tier"
       (cfg-256M.boot.kernel.sysctl."vm.vfs_cache_pressure" == 200)
       "got: ${builtins.toJSON (cfg-256M.boot.kernel.sysctl."vm.vfs_cache_pressure" or null)}")
+
+    (check "sysctls/reapply-bridge-enabled-by-default"
+      (cfg-512M.systemd.services ? "nixram-sysctl-reapply")
+      "the default config omitted the bridge that closes systemd-sysctl false-success")
+
+    (check "sysctls/reapply-bridge-explicit-opt-out"
+      (!(cfg-sysctl-reapply-disabled.systemd.services ? "nixram-sysctl-reapply"))
+      "the explicit reapplyBridge.enable=false escape hatch did not remove the service")
 
     (check "level-256M/no-overcommit-memory-on-dire-tier"
       (!(cfg-256M.boot.kernel.sysctl ? "vm.overcommit_memory"))
@@ -904,8 +916,8 @@ let
     # declaration to the byte.
     #
     # This is the failure mode a checker must never have: unable to run, yet indistinguishable
-    # from having run and found drift. The remedy it prints is `swapoff` on a live swap device,
-    # so a false positive costs an operator a memory-pressure incident. Hence a test on the
+    # from having run and found drift. A false positive can push an operator toward swapping off a
+    # live device and cause a memory-pressure incident. Hence a test on the
     # rendered text, not just on behaviour.
     #
     # A blunt substring test on purpose: it cannot tell a call from a comment, so the rendered
@@ -930,6 +942,20 @@ let
     (check "zram-drift/recomp-algorithm-read-without-command-substitution"
       (!(lib.hasInfix "recomp=$(cat" cfg-drift.systemd.services.nixram-zram-drift.script))
       "recomp_algorithm is still read via command substitution, which warns on the kernel's NUL padding")
+
+    # A nonzero resident limit is not enough: 1 MiB and 100 GiB are both nonzero and both violate
+    # the declaration. The checker must compare mm_stat's readable field against the expression,
+    # with only the same narrow generator/kernel rounding tolerance used for disksize.
+    (check "zram-drift/resident-limit-compared-to-declaration"
+      (lib.hasInfix "RESIDENT LIMIT MISMATCH"
+        cfg-drift.systemd.services.nixram-zram-drift.script)
+      "the drift checker still accepts every nonzero resident limit")
+
+    # Never hand an operator a copy-paste swapoff command in the failure path. On the small hosts
+    # this module exists to protect, paging the active device back into RAM can itself trigger OOM.
+    (check "zram-drift/no-unsafe-swapoff-recipe"
+      (!(lib.hasInfix "swapoff /dev/" cfg-drift.systemd.services.nixram-zram-drift.script))
+      "the drift checker still prints an unsafe one-line swapoff recipe")
 
     # ── lean-activation: activation-time tenant shedding, independent of level/mode ──────────
     (check "lean-activation/default-renders-no-script"
@@ -995,6 +1021,11 @@ else {
   # kernel/systemd behavior. See checks/swappiness-relief-vm-test.nix.
   swappiness-relief-vm-test = import ./swappiness-relief-vm-test.nix {
     inherit pkgs nixpkgs nixramModule;
+  };
+
+  # Live zram/mm_stat coverage for the physical resident-memory ceiling.
+  zram-drift-vm-test = import ./zram-drift-vm-test.nix {
+    inherit pkgs nixramModule;
   };
 
   # Eval-time tests for the system-manager (non-NixOS) backend -- same
