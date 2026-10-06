@@ -42,7 +42,8 @@ in
       # system-manager/zswap-boot-params-check.nix.
       "zswap.max_pool_percent=${toString cfg.zswap.maxPoolPercent}"
       "zswap.accept_threshold_percent=${toString cfg.zswap.acceptThresholdPercent}"
-    ] ++ optional cfg.zswap.shrinkerEnabled "zswap.shrinker_enabled=1";
+    ]
+    ++ optional cfg.zswap.shrinkerEnabled "zswap.shrinker_enabled=1";
     # shrinker_enabled requires kernel >=6.8; unrecognized kernel
     # parameters are ignored (with a dmesg warning) on older kernels,
     # not fatal -- so this is always safe to pass.

@@ -65,9 +65,10 @@ let
   zswapOvercommitMemory = 1;
 
   finalMinFreeKbytes =
-    if cfg.minFreeKbytesOverride != null
-    then cfg.minFreeKbytesOverride
-    else activeLevel.minFreeKbytesOverride;
+    if cfg.minFreeKbytesOverride != null then
+      cfg.minFreeKbytesOverride
+    else
+      activeLevel.minFreeKbytesOverride;
 
   sysctlLines = lib.concatStringsSep "\n" (
     [

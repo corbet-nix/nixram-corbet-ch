@@ -92,7 +92,11 @@ in
     };
 
     mode = mkOption {
-      type = types.enum [ "zram" "zswap" "none" ];
+      type = types.enum [
+        "zram"
+        "zswap"
+        "none"
+      ];
       default = "zswap";
       description = ''
         Same three modes as the NixOS module, but `zram` is NOT SUPPORTED
@@ -124,7 +128,10 @@ in
       };
 
       diskMedium = mkOption {
-        type = types.enum [ "ssd" "hdd" ];
+        type = types.enum [
+          "ssd"
+          "hdd"
+        ];
         default = "ssd";
         description = "Same option as the NixOS module -- drives vm.page-cluster (2 for ssd, kernel default 3 for hdd).";
       };
@@ -161,30 +168,56 @@ in
       };
 
       units = mkOption {
-        type = types.attrsOf (types.submodule {
-          options = {
-            memoryMin = mkOption { type = types.nullOr types.str; default = null; description = "Same as the NixOS module's oomd.units.<name>.memoryMin."; };
-            memoryLow = mkOption { type = types.nullOr types.str; default = null; description = "Same as the NixOS module's oomd.units.<name>.memoryLow."; };
-            memoryHigh = mkOption { type = types.nullOr types.str; default = null; description = "Same as the NixOS module's oomd.units.<name>.memoryHigh."; };
-            memoryMax = mkOption { type = types.nullOr types.str; default = null; description = "Same as the NixOS module's oomd.units.<name>.memoryMax."; };
-            oomScoreAdjust = mkOption {
-              type = types.nullOr (types.ints.between (-1000) 1000);
-              default = -900;
-              description = "Same as the NixOS module's oomd.units.<name>.oomScoreAdjust.";
+        type = types.attrsOf (
+          types.submodule {
+            options = {
+              memoryMin = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "Same as the NixOS module's oomd.units.<name>.memoryMin.";
+              };
+              memoryLow = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "Same as the NixOS module's oomd.units.<name>.memoryLow.";
+              };
+              memoryHigh = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "Same as the NixOS module's oomd.units.<name>.memoryHigh.";
+              };
+              memoryMax = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "Same as the NixOS module's oomd.units.<name>.memoryMax.";
+              };
+              oomScoreAdjust = mkOption {
+                type = types.nullOr (types.ints.between (-1000) 1000);
+                default = -900;
+                description = "Same as the NixOS module's oomd.units.<name>.oomScoreAdjust.";
+              };
+              managedOOMPreference = mkOption {
+                type = types.nullOr (
+                  types.enum [
+                    "omit"
+                    "avoid"
+                    "auto"
+                  ]
+                );
+                default = "omit";
+                description = "Same as the NixOS module's oomd.units.<name>.managedOOMPreference.";
+              };
+              restartSec = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "Same as the NixOS module's oomd.units.<name>.restartSec.";
+              };
             };
-            managedOOMPreference = mkOption {
-              type = types.nullOr (types.enum [ "omit" "avoid" "auto" ]);
-              default = "omit";
-              description = "Same as the NixOS module's oomd.units.<name>.managedOOMPreference.";
-            };
-            restartSec = mkOption {
-              type = types.nullOr types.str;
-              default = null;
-              description = "Same as the NixOS module's oomd.units.<name>.restartSec.";
-            };
-          };
-        });
-        default = { "sshd.service" = { }; };
+          }
+        );
+        default = {
+          "sshd.service" = { };
+        };
         description = ''
           Same intent as the NixOS module's `oomd.units`, rendered
           differently: system-manager cannot set options on a FOREIGN unit
@@ -196,17 +229,25 @@ in
       };
 
       sacrificialSlices = mkOption {
-        type = types.attrsOf (types.submodule {
-          options = {
-            memoryHigh = mkOption { type = types.str; description = "Same as the NixOS module's oomd.sacrificialSlices.<name>.memoryHigh."; };
-            memoryMax = mkOption { type = types.str; description = "Same as the NixOS module's oomd.sacrificialSlices.<name>.memoryMax."; };
-            pressureLimitPercent = mkOption {
-              type = types.ints.between 1 100;
-              default = 60;
-              description = "Same as the NixOS module's oomd.sacrificialSlices.<name>.pressureLimitPercent.";
+        type = types.attrsOf (
+          types.submodule {
+            options = {
+              memoryHigh = mkOption {
+                type = types.str;
+                description = "Same as the NixOS module's oomd.sacrificialSlices.<name>.memoryHigh.";
+              };
+              memoryMax = mkOption {
+                type = types.str;
+                description = "Same as the NixOS module's oomd.sacrificialSlices.<name>.memoryMax.";
+              };
+              pressureLimitPercent = mkOption {
+                type = types.ints.between 1 100;
+                default = 60;
+                description = "Same as the NixOS module's oomd.sacrificialSlices.<name>.pressureLimitPercent.";
+              };
             };
-          };
-        });
+          }
+        );
         default = { };
         description = "Same option as the NixOS module's `oomd.sacrificialSlices` -- systemd.slices.<name> is a real, supported system-manager option, so this renders identically.";
       };
@@ -278,7 +319,8 @@ in
         # attrset with a hardcoded "-"/"user" literal -- a colliding name would be
         # silently discarded with no error. See modules/default.nix's matching
         # assertion for the full reasoning.
-        assertion = !(cfg.oomd.sacrificialSlices ? "-")
+        assertion =
+          !(cfg.oomd.sacrificialSlices ? "-")
           && !(cfg.oomd.sacrificialSlices ? "-.slice")
           && !(cfg.oomd.sacrificialSlices ? "user")
           && !(cfg.oomd.sacrificialSlices ? "user.slice");

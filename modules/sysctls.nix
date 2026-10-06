@@ -42,7 +42,12 @@
 # culting a number that does nothing under this project's own overcommit
 # stance; nixram has no `overcommit_memory=2` use case anywhere.
 
-{ lib, pkgs, config, ... }:
+{
+  lib,
+  pkgs,
+  config,
+  ...
+}:
 
 with lib;
 
@@ -148,9 +153,10 @@ let
   zramReluctantOvercommitMemory = 1;
 
   finalMinFreeKbytes =
-    if cfg.minFreeKbytesOverride != null
-    then cfg.minFreeKbytesOverride
-    else activeLevel.minFreeKbytesOverride;
+    if cfg.minFreeKbytesOverride != null then
+      cfg.minFreeKbytesOverride
+    else
+      activeLevel.minFreeKbytesOverride;
 in
 {
   config = mkIf (cfg.enable && cfg.sysctls.enable) {
@@ -184,37 +190,42 @@ in
           if cfg.mode == "zswap" then zswapWatermarkScaleFactor else activeLevel.watermarkScaleFactor
         );
       }
-      (mkIf (cfg.mode == "zram") ({
-        # swappiness varies by level (see header comment); page-cluster
-        # is a flat medium property, identical at every level -- and comes
-        # from the option that publishes it rather than a literal, so this
-        # rendering and a mode="none" host reading the hint can never be
-        # looking at different numbers.
-        "vm.swappiness" = mkDefault activeLevel.swappiness; # rationale.md [3]
-        "vm.page-cluster" = mkDefault cfg.pageClusterHint; # sourced -- rationale.md [4]
-      }
-      # Dire tiers only (256M/512M/1G). The hint IS the tier scope: it holds
-      # the dire value where nixram has an opinion and `null` where it does
-      # not, so this renders wherever there is something to render and stays
-      # silent otherwise. Evidence and scope reasoning: modules/default.nix,
-      # `zramDireVfsCachePressure`.
-      // optionalAttrs (cfg.vfsCachePressureHint != null) {
-        "vm.vfs_cache_pressure" = mkDefault cfg.vfsCachePressureHint;
-      }
-      # Reluctant tiers only (2G-128G) -- extrapolated, hedged reasoning,
-      # see zramReluctantOvercommitMemory above. Dire tiers stay untouched
-      # (kernel default 0): no evidence favors going permissive on a box
-      # with almost no slack to begin with.
-      // optionalAttrs activeLevel.swappinessReliefEnableByDefault {
-        "vm.overcommit_memory" = mkDefault zramReluctantOvercommitMemory;
-      }))
-      (mkIf (cfg.mode == "zswap") ({
-        "vm.swappiness" = mkDefault zswapSwappiness;
-        "vm.vfs_cache_pressure" = mkDefault zswapVfsCachePressure;
-        "vm.overcommit_memory" = mkDefault zswapOvercommitMemory;
-      } // optionalAttrs (zswapPageCluster != null) {
-        "vm.page-cluster" = mkDefault zswapPageCluster;
-      }))
+      (mkIf (cfg.mode == "zram") (
+        {
+          # swappiness varies by level (see header comment); page-cluster
+          # is a flat medium property, identical at every level -- and comes
+          # from the option that publishes it rather than a literal, so this
+          # rendering and a mode="none" host reading the hint can never be
+          # looking at different numbers.
+          "vm.swappiness" = mkDefault activeLevel.swappiness; # rationale.md [3]
+          "vm.page-cluster" = mkDefault cfg.pageClusterHint; # sourced -- rationale.md [4]
+        }
+        # Dire tiers only (256M/512M/1G). The hint IS the tier scope: it holds
+        # the dire value where nixram has an opinion and `null` where it does
+        # not, so this renders wherever there is something to render and stays
+        # silent otherwise. Evidence and scope reasoning: modules/default.nix,
+        # `zramDireVfsCachePressure`.
+        // optionalAttrs (cfg.vfsCachePressureHint != null) {
+          "vm.vfs_cache_pressure" = mkDefault cfg.vfsCachePressureHint;
+        }
+        # Reluctant tiers only (2G-128G) -- extrapolated, hedged reasoning,
+        # see zramReluctantOvercommitMemory above. Dire tiers stay untouched
+        # (kernel default 0): no evidence favors going permissive on a box
+        # with almost no slack to begin with.
+        // optionalAttrs activeLevel.swappinessReliefEnableByDefault {
+          "vm.overcommit_memory" = mkDefault zramReluctantOvercommitMemory;
+        }
+      ))
+      (mkIf (cfg.mode == "zswap") (
+        {
+          "vm.swappiness" = mkDefault zswapSwappiness;
+          "vm.vfs_cache_pressure" = mkDefault zswapVfsCachePressure;
+          "vm.overcommit_memory" = mkDefault zswapOvercommitMemory;
+        }
+        // optionalAttrs (zswapPageCluster != null) {
+          "vm.page-cluster" = mkDefault zswapPageCluster;
+        }
+      ))
       (mkIf (finalMinFreeKbytes != null) {
         "vm.min_free_kbytes" = mkDefault finalMinFreeKbytes;
       })

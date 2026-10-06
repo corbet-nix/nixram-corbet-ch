@@ -19,7 +19,11 @@ in
       package.enable = lib.mkEnableOption "the Arch dmemcg-booster package";
 
       booster.state = lib.mkOption {
-        type = lib.types.enum [ "unmanaged" "disabled" "enabled" ];
+        type = lib.types.enum [
+          "unmanaged"
+          "disabled"
+          "enabled"
+        ];
         default = "unmanaged";
         description = ''
           Desired state of dmemcg-booster's system daemon. `unmanaged` leaves
@@ -73,18 +77,20 @@ in
     # A foreign package unit is not disabled by `systemd.services.<name>.enable
     # = false` under system-manager. Mask it explicitly, which is also what
     # makes the desired disabled state survive package reinstalls.
-    systemd.maskedUnits = lib.optional (cfg.dmemcg.booster.state == "disabled")
-      "dmemcg-booster-system.service";
+    systemd.maskedUnits = lib.optional (
+      cfg.dmemcg.booster.state == "disabled"
+    ) "dmemcg-booster-system.service";
 
     system-manager.preActivationAssertions.dmemcg-booster-capacity =
-      lib.mkIf (cfg.dmemcg.booster.state == "enabled") {
-        script = ''
-          if [ ! -r /sys/fs/cgroup/dmem.capacity ]; then
-            echo "nixram: dmemcg-booster requires /sys/fs/cgroup/dmem.capacity at this cgroup root; refusing to enable a daemon that cannot calculate limits" >&2
-            exit 1
-          fi
-        '';
-      };
+      lib.mkIf (cfg.dmemcg.booster.state == "enabled")
+        {
+          script = ''
+            if [ ! -r /sys/fs/cgroup/dmem.capacity ]; then
+              echo "nixram: dmemcg-booster requires /sys/fs/cgroup/dmem.capacity at this cgroup root; refusing to enable a daemon that cannot calculate limits" >&2
+              exit 1
+            fi
+          '';
+        };
 
     systemd.services.dmemcg-booster-system = lib.mkIf (cfg.dmemcg.booster.state == "enabled") {
       description = "dmem cgroup foreground-game booster (nixram)";

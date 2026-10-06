@@ -6,7 +6,12 @@
 # (via memoryPercent/memoryMax). nixpkgs itself documents zram-generator as
 # the intended replacement. See docs/rationale.md and studies/README.md.
 
-{ lib, config, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 
 with lib;
 
@@ -21,21 +26,23 @@ let
   activeLevel = levels.${activeLevelName};
   activeZram = activeLevel.zram;
 
-  diskSizeExpr = if cfg.zram.diskSizeOverride != null
-    then cfg.zram.diskSizeOverride
-    else activeZram.diskSizeExpr;
+  diskSizeExpr =
+    if cfg.zram.diskSizeOverride != null then cfg.zram.diskSizeOverride else activeZram.diskSizeExpr;
 
-  priority = if cfg.zram.priorityOverride != null
-    then cfg.zram.priorityOverride
-    else activeZram.priority;
+  priority =
+    if cfg.zram.priorityOverride != null then cfg.zram.priorityOverride else activeZram.priority;
 
-  recompressionAlgorithm = if cfg.zram.recompressionAlgorithmOverride != null
-    then cfg.zram.recompressionAlgorithmOverride
-    else activeZram.recompressionAlgorithm;
+  recompressionAlgorithm =
+    if cfg.zram.recompressionAlgorithmOverride != null then
+      cfg.zram.recompressionAlgorithmOverride
+    else
+      activeZram.recompressionAlgorithm;
 
-  primaryAlgorithm = if cfg.zram.compressionAlgorithmOverride != null
-    then cfg.zram.compressionAlgorithmOverride
-    else activeZram.compressionAlgorithm;
+  primaryAlgorithm =
+    if cfg.zram.compressionAlgorithmOverride != null then
+      cfg.zram.compressionAlgorithmOverride
+    else
+      activeZram.compressionAlgorithm;
 
   # zram-generator's compression-algorithm syntax: a primary algorithm,
   # optionally followed by one or more secondary algorithms tagged
@@ -43,9 +50,10 @@ let
   # creation. Only ever assembled here, in one place -- levels.nix only
   # stores the algorithm *choices*, not this syntax.
   compressionAlgorithm =
-    if cfg.zram.recompressionTimer.enable && recompressionAlgorithm != null
-    then "${primaryAlgorithm} ${recompressionAlgorithm} (type=idle)"
-    else primaryAlgorithm;
+    if cfg.zram.recompressionTimer.enable && recompressionAlgorithm != null then
+      "${primaryAlgorithm} ${recompressionAlgorithm} (type=idle)"
+    else
+      primaryAlgorithm;
 
   # `zram-resident-limit` deliberately does not appear here. The kernel's
   # mem_limit is not a graceful memory-pressure boundary: after zram allocates a
@@ -383,7 +391,10 @@ in
     systemd.services.nixram-zswap-disable = {
       description = "Disable zswap (nixram mode=\"zram\" -- the two are mutually exclusive)";
       wantedBy = [ "multi-user.target" ];
-      before = [ "systemd-zram-setup@zram0.service" "shutdown.target" ];
+      before = [
+        "systemd-zram-setup@zram0.service"
+        "shutdown.target"
+      ];
       conflicts = [ "shutdown.target" ];
       # DefaultDependencies=false IS LOAD-BEARING, and its absence is not a style
       # nit -- it cost a host every login path at once (2026-07-29).

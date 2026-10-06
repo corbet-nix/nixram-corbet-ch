@@ -90,7 +90,11 @@
 # eager -- see levels.nix), so the VM needs the least RAM to generate
 # real, convincing pressure in reasonable wall-clock time.
 
-{ pkgs, nixpkgs, nixramModule }:
+{
+  pkgs,
+  nixpkgs,
+  nixramModule,
+}:
 
 let
   # See the file's top-level comment for the full empirical record this
@@ -189,43 +193,50 @@ in
 pkgs.testers.nixosTest {
   name = "nixram-swappiness-relief";
 
-  nodes.machine = { config, pkgs, lib, ... }: {
-    imports = [ nixramModule ];
-    nixram = {
-      enable = true;
-      level = "2G";
-      zram.swappinessRelief = {
-        # Test-time override, not a production recommendation -- the real
-        # default (30s) is itself an unvalidated starting point
-        # (rationale.md [17]). The pressure this test's workload produces
-        # is a genuinely brief transient (observed rising above the 10%
-        # entry threshold for only a handful of seconds before decaying
-        # on its own, regardless of anything else in this test) -- a
-        # 5-second cadence missed it on one real run. 1 second (matched by
-        # an equally tight AccuracySec in production code, see
-        # modules/zram.nix) gives the mechanism many samples inside that
-        # narrow window, which is what actually makes catching a real
-        # threshold crossing more reliable here, not a longer wait.
-        checkIntervalSec = 1;
+  nodes.machine =
+    {
+      config,
+      pkgs,
+      lib,
+      ...
+    }:
+    {
+      imports = [ nixramModule ];
+      nixram = {
+        enable = true;
+        level = "2G";
+        zram.swappinessRelief = {
+          # Test-time override, not a production recommendation -- the real
+          # default (30s) is itself an unvalidated starting point
+          # (rationale.md [17]). The pressure this test's workload produces
+          # is a genuinely brief transient (observed rising above the 10%
+          # entry threshold for only a handful of seconds before decaying
+          # on its own, regardless of anything else in this test) -- a
+          # 5-second cadence missed it on one real run. 1 second (matched by
+          # an equally tight AccuracySec in production code, see
+          # modules/zram.nix) gives the mechanism many samples inside that
+          # narrow window, which is what actually makes catching a real
+          # threshold crossing more reliable here, not a longer wait.
+          checkIntervalSec = 1;
+        };
       };
+      # Must actually match the level's diskSizeExpr
+      # evaluate against the VM's real detected RAM at boot, same as any
+      # physical machine -- see rationale.md [1]/[2] and faq.md.
+      virtualisation.memorySize = 2048;
+      # 2 vCPUs so a memory-bound workload doesn't itself become the CPU
+      # bottleneck, which would show up as CPU pressure instead of the
+      # memory pressure this test actually needs to generate.
+      virtualisation.cores = 2;
+      # This test still pushes the VM well beyond ordinary usage to
+      # generate genuine PSI pressure -- the test VM image ships
+      # panic_on_oom=1 by default, which would turn every hard-OOM outcome
+      # (see the top-level comment -- a real minority of runs) into a full
+      # kernel panic instead of a contained, retriable unit failure. Forced
+      # off here, test-only -- this is NOT something nixram itself sets or
+      # recommends for real boxes.
+      boot.kernel.sysctl."vm.panic_on_oom" = lib.mkForce 0;
     };
-    # Must actually match the level's diskSizeExpr
-    # evaluate against the VM's real detected RAM at boot, same as any
-    # physical machine -- see rationale.md [1]/[2] and faq.md.
-    virtualisation.memorySize = 2048;
-    # 2 vCPUs so a memory-bound workload doesn't itself become the CPU
-    # bottleneck, which would show up as CPU pressure instead of the
-    # memory pressure this test actually needs to generate.
-    virtualisation.cores = 2;
-    # This test still pushes the VM well beyond ordinary usage to
-    # generate genuine PSI pressure -- the test VM image ships
-    # panic_on_oom=1 by default, which would turn every hard-OOM outcome
-    # (see the top-level comment -- a real minority of runs) into a full
-    # kernel panic instead of a contained, retriable unit failure. Forced
-    # off here, test-only -- this is NOT something nixram itself sets or
-    # recommends for real boxes.
-    boot.kernel.sysctl."vm.panic_on_oom" = lib.mkForce 0;
-  };
 
   testScript = ''
     machine.start()

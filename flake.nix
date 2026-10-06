@@ -6,10 +6,18 @@
   inputs.system-manager.url = "github:numtide/system-manager";
   inputs.system-manager.inputs.nixpkgs.follows = "nixpkgs";
 
-  outputs = { self, nixpkgs, system-manager }:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      system-manager,
+    }:
     let
       lib = nixpkgs.lib;
-      supportedSystems = [ "x86_64-linux" "aarch64-linux" ];
+      supportedSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
       forAllSystems = lib.genAttrs supportedSystems;
       pkgsFor = system: import nixpkgs { inherit system; };
 
@@ -19,50 +27,52 @@
       # Single source of truth for the RAM-size boundaries: generated
       # straight from levels.nix, never duplicated as separate magic
       # numbers in the detection script.
-      boundaryLines = lib.concatMapStringsSep "\n"
-        (name: "${toString levels.${name}.ramMiB} ${name}")
-        levelNames;
+      boundaryLines = lib.concatMapStringsSep "\n" (
+        name: "${toString levels.${name}.ramMiB} ${name}"
+      ) levelNames;
 
-      mkDetectLevel = pkgs: pkgs.writeShellApplication {
-        name = "detect-level";
-        runtimeInputs = [ pkgs.gawk ];
-        text = ''
-          mem_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
-          mem_mib=$(( mem_kib / 1024 ))
+      mkDetectLevel =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "detect-level";
+          runtimeInputs = [ pkgs.gawk ];
+          text = ''
+            mem_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+            mem_mib=$(( mem_kib / 1024 ))
 
-          boundaries="
-          ${boundaryLines}
-          "
+            boundaries="
+            ${boundaryLines}
+            "
 
-          chosen=""
-          last_name=""
-          while read -r mib name; do
-            [ -z "$mib" ] && continue
-            last_name="$name"
-            if [ "$mem_mib" -le "$mib" ]; then
-              chosen="$name"
-              break
+            chosen=""
+            last_name=""
+            while read -r mib name; do
+              [ -z "$mib" ] && continue
+              last_name="$name"
+              if [ "$mem_mib" -le "$mib" ]; then
+                chosen="$name"
+                break
+              fi
+            done <<EOF
+            $boundaries
+            EOF
+
+            if [ -z "$chosen" ]; then
+              # Actual RAM exceeds every anchor (bigger than 128G) --
+              # cap at the largest level rather than leaving it unset.
+              chosen="$last_name"
             fi
-          done <<EOF
-          $boundaries
-          EOF
 
-          if [ -z "$chosen" ]; then
-            # Actual RAM exceeds every anchor (bigger than 128G) --
-            # cap at the largest level rather than leaving it unset.
-            chosen="$last_name"
-          fi
-
-          echo "Detected: $mem_mib MiB total RAM (/proc/meminfo MemTotal)"
-          echo "Nearest nixram level (rounded UP to the next anchor, never down): $chosen"
-          echo
-          echo "This is a 'detect once, paste once' tool, not a live auto-detector:"
-          echo "run it on the target machine, then paste the line below into your"
-          echo "NixOS configuration and commit it like any other hardware fact."
-          echo
-          echo "    nixram.level = \"$chosen\";"
-        '';
-      };
+            echo "Detected: $mem_mib MiB total RAM (/proc/meminfo MemTotal)"
+            echo "Nearest nixram level (rounded UP to the next anchor, never down): $chosen"
+            echo
+            echo "This is a 'detect once, paste once' tool, not a live auto-detector:"
+            echo "run it on the target machine, then paste the line below into your"
+            echo "NixOS configuration and commit it like any other hardware fact."
+            echo
+            echo "    nixram.level = \"$chosen\";"
+          '';
+        };
     in
     {
       nixosModules.nixram = import ./modules/default.nix;
@@ -87,7 +97,8 @@
         };
       });
 
-      checks = forAllSystems (system:
+      checks = forAllSystems (
+        system:
         import ./checks {
           pkgs = pkgsFor system;
           inherit nixpkgs;
@@ -97,5 +108,7 @@
           homeModule = self.homeManagerModules.nixram;
         }
       );
+
+      formatter = forAllSystems (system: (pkgsFor system).nixfmt-rfc-style);
     };
 }

@@ -46,7 +46,12 @@
 # them together after the fact tells you whether a given pressure
 # episode was CPU-bound or disk-bound).
 
-{ lib, config, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 
 with lib;
 
@@ -74,8 +79,11 @@ let
   pressureSliceConfig = {
     ManagedOOMMemoryPressure = "kill";
     ManagedOOMMemoryPressureLimit = "${toString activeLevel.oomd.pressureLimitPercent}%";
-    ManagedOOMMemoryPressureDurationSec =
-      "${toString (if cfg.mode == "zswap" then zswapOomdPressureDurationSec else activeLevel.oomd.pressureDurationSec)}s";
+    ManagedOOMMemoryPressureDurationSec = "${
+      toString (
+        if cfg.mode == "zswap" then zswapOomdPressureDurationSec else activeLevel.oomd.pressureDurationSec
+      )
+    }s";
   };
 
   # Same general defense as nixaudio.fabric.peers / nixarch.deviceGids -- see either's own
@@ -89,17 +97,19 @@ let
   # `systemd.slices."user".sliceConfig = { };` wholesale-disarm case just below (which this module
   # exists to keep working, see its comment) -- so this can only ever be a warning, matching
   # nixaudio's own "cheap to read past when deliberate, valuable the one time it wasn't" choice.
-  sliceCollapseWarning = name:
-    let effective = config.systemd.slices.${name}.sliceConfig or { };
-    in optional
-      (effective != { }
+  sliceCollapseWarning =
+    name:
+    let
+      effective = config.systemd.slices.${name}.sliceConfig or { };
+    in
+    optional
+      (
+        effective != { }
         && effective != pressureSliceConfig
-        && all (k: builtins.hasAttr k pressureSliceConfig) (builtins.attrNames effective))
+        && all (k: builtins.hasAttr k pressureSliceConfig) (builtins.attrNames effective)
+      )
       ''
-        nixram: systemd.slices."${name}".sliceConfig is missing ${
-          concatStringsSep ", "
-            (subtractLists (builtins.attrNames effective) (builtins.attrNames pressureSliceConfig))
-        } of the PSI fields nixram's oomd layer would otherwise arm there. If sliceConfig was set
+        nixram: systemd.slices."${name}".sliceConfig is missing ${concatStringsSep ", " (subtractLists (builtins.attrNames effective) (builtins.attrNames pressureSliceConfig))} of the PSI fields nixram's oomd layer would otherwise arm there. If sliceConfig was set
         to `{ }` deliberately to disarm this slice, or to a fully custom set on purpose, this is
         expected -- ignore it. If it was set by naming ONE nested field directly instead of the
         whole attrset, that partial definition sits at normal priority and silently discarded
@@ -119,7 +129,8 @@ let
   # `systemd.services` attribute names also exclude the ".service"
   # suffix (same naming rule as slices above), so accept either form in
   # `oomd.units` and normalize here.
-  unitEntry = name: spec:
+  unitEntry =
+    name: spec:
     let
       serviceConfig =
         optionalAttrs (spec.memoryMin != null) { MemoryMin = mkDefault spec.memoryMin; }
@@ -127,7 +138,9 @@ let
         // optionalAttrs (spec.memoryHigh != null) { MemoryHigh = mkDefault spec.memoryHigh; }
         // optionalAttrs (spec.memoryMax != null) { MemoryMax = mkDefault spec.memoryMax; }
         // optionalAttrs (spec.oomScoreAdjust != null) { OOMScoreAdjust = mkDefault spec.oomScoreAdjust; }
-        // optionalAttrs (spec.managedOOMPreference != null) { ManagedOOMPreference = mkDefault spec.managedOOMPreference; }
+        // optionalAttrs (spec.managedOOMPreference != null) {
+          ManagedOOMPreference = mkDefault spec.managedOOMPreference;
+        }
         // optionalAttrs (spec.restartSec != null) { RestartSec = mkDefault spec.restartSec; }
         # restartSecForce last, so it wins the plain Nix `//` merge on the
         # rare/defensive case both fields are set on the same unit -- see
@@ -137,7 +150,9 @@ let
     in
     {
       name = removeSuffix ".service" name;
-      value = { inherit serviceConfig; }
+      value = {
+        inherit serviceConfig;
+      }
       // optionalAttrs (spec.restartSec != null || spec.restartSecForce != null) {
         unitConfig = {
           StartLimitBurst = mkDefault 20;
@@ -230,17 +245,19 @@ in
       # descendant and arming both makes two cgroups race to kill the same victim. On a SERVICE
       # box -- every workload a unit, no interactive load -- scoping to system.slice is what makes
       # oomd pick the worst SERVICE rather than the worst cgroup anywhere on the machine.
-      "system".sliceConfig =
-        mkIf (cfg.oomd.enable && cfg.oomd.monitorSystemSlice) (mkDefault pressureSliceConfig);
+      "system".sliceConfig = mkIf (cfg.oomd.enable && cfg.oomd.monitorSystemSlice) (
+        mkDefault pressureSliceConfig
+      );
     };
 
     # See `sliceCollapseWarning`'s own comment, above -- fires once per slice this module actually
     # arms, matching the same `enable`/`monitorSystemSlice` gates the slices themselves use just
     # above (a slice this module never arms has nothing here for a nested override to collapse).
-    warnings = optionals cfg.oomd.enable
-      (sliceCollapseWarning "-"
-        ++ sliceCollapseWarning "user"
-        ++ optionals cfg.oomd.monitorSystemSlice (sliceCollapseWarning "system"));
+    warnings = optionals cfg.oomd.enable (
+      sliceCollapseWarning "-"
+      ++ sliceCollapseWarning "user"
+      ++ optionals cfg.oomd.monitorSystemSlice (sliceCollapseWarning "system")
+    );
 
     # SwapUsedLimit: OFF unless a host opts in -- see the option's own doc
     # comment (modules/default.nix) and docs/faq.md for the blind-spot
@@ -254,12 +271,10 @@ in
         SwapUsedLimit = mkDefault "${toString cfg.oomd.swapUsedLimitPercent}%";
       })
       (mkIf (cfg.oomd.defaultMemoryPressureLimitPercent != null) {
-        DefaultMemoryPressureLimit =
-          mkDefault "${toString cfg.oomd.defaultMemoryPressureLimitPercent}%";
+        DefaultMemoryPressureLimit = mkDefault "${toString cfg.oomd.defaultMemoryPressureLimitPercent}%";
       })
       (mkIf (cfg.oomd.defaultMemoryPressureDurationSec != null) {
-        DefaultMemoryPressureDurationSec =
-          mkDefault "${toString cfg.oomd.defaultMemoryPressureDurationSec}s";
+        DefaultMemoryPressureDurationSec = mkDefault "${toString cfg.oomd.defaultMemoryPressureDurationSec}s";
       })
     ];
 

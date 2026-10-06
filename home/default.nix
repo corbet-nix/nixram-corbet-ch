@@ -5,18 +5,24 @@
 # user-plane companion to system-manager/user-memory.nix: it owns PSD's config
 # and user units, plus the user half of dmemcg-booster.
 
-{ lib, config, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.nixram;
   profileCfg = cfg.profileSync;
   dmemCfg = cfg.dmemcg;
-  profileCommand = if profileCfg.command != null
-    then profileCfg.command
-    else "${pkgs.profile-sync-daemon}/bin/profile-sync-daemon";
-  dmemCommand = if dmemCfg.booster.command != null
-    then dmemCfg.booster.command
-    else "${pkgs.coreutils}/bin/false";
+  profileCommand =
+    if profileCfg.command != null then
+      profileCfg.command
+    else
+      "${pkgs.profile-sync-daemon}/bin/profile-sync-daemon";
+  dmemCommand =
+    if dmemCfg.booster.command != null then dmemCfg.booster.command else "${pkgs.coreutils}/bin/false";
   browserList = lib.concatMapStringsSep " " lib.escapeShellArg profileCfg.browsers;
 in
 {
@@ -61,7 +67,11 @@ in
 
     dmemcg.booster = {
       state = lib.mkOption {
-        type = lib.types.enum [ "unmanaged" "disabled" "enabled" ];
+        type = lib.types.enum [
+          "unmanaged"
+          "disabled"
+          "enabled"
+        ];
         default = "unmanaged";
         description = ''
           Desired state of the user half of dmemcg-booster. Match this with
@@ -106,7 +116,10 @@ in
         psd = {
           Unit = {
             Description = "Profile Sync Daemon (nixram)";
-            Documentation = [ "man:psd(1)" "man:profile-sync-daemon(1)" ];
+            Documentation = [
+              "man:psd(1)"
+              "man:profile-sync-daemon(1)"
+            ];
             Wants = [ "psd-resync.timer" ];
             RequiresMountsFor = [ "/home/" ];
           };

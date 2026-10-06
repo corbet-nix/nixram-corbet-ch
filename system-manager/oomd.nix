@@ -29,7 +29,12 @@
 # PER-UNIT equivalent) still has no opt-in anywhere; only the box-wide
 # SwapUsedLimit does.
 
-{ lib, config, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 
 with lib;
 
@@ -49,8 +54,11 @@ let
   pressureSliceConfig = {
     ManagedOOMMemoryPressure = "kill";
     ManagedOOMMemoryPressureLimit = "${toString cfg.oomd.pressureLimitPercent}%";
-    ManagedOOMMemoryPressureDurationSec =
-      "${toString (if cfg.mode == "zswap" then zswapOomdPressureDurationSec else cfg.oomd.pressureDurationSec)}s";
+    ManagedOOMMemoryPressureDurationSec = "${
+      toString (
+        if cfg.mode == "zswap" then zswapOomdPressureDurationSec else cfg.oomd.pressureDurationSec
+      )
+    }s";
   };
 
   # Same defense as modules/oomd.nix's own `sliceCollapseWarning` -- see that file's comment for
@@ -60,17 +68,19 @@ let
   # a third module) sits at normal priority and silently discards this whole attrset, not just the
   # field it touched, and that is indistinguishable from the DELIBERATE `sliceConfig = { };`
   # wholesale-disarm case this file's own comment, just below, exists to keep working.
-  sliceCollapseWarning = name:
-    let effective = config.systemd.slices.${name}.sliceConfig or { };
-    in optional
-      (effective != { }
+  sliceCollapseWarning =
+    name:
+    let
+      effective = config.systemd.slices.${name}.sliceConfig or { };
+    in
+    optional
+      (
+        effective != { }
         && effective != pressureSliceConfig
-        && all (k: builtins.hasAttr k pressureSliceConfig) (builtins.attrNames effective))
+        && all (k: builtins.hasAttr k pressureSliceConfig) (builtins.attrNames effective)
+      )
       ''
-        nixram: systemd.slices."${name}".sliceConfig is missing ${
-          concatStringsSep ", "
-            (subtractLists (builtins.attrNames effective) (builtins.attrNames pressureSliceConfig))
-        } of the PSI fields nixram's oomd layer would otherwise arm there. If sliceConfig was set
+        nixram: systemd.slices."${name}".sliceConfig is missing ${concatStringsSep ", " (subtractLists (builtins.attrNames effective) (builtins.attrNames pressureSliceConfig))} of the PSI fields nixram's oomd layer would otherwise arm there. If sliceConfig was set
         to `{ }` deliberately to disarm this slice, or to a fully custom set on purpose, this is
         expected -- ignore it. If it was set by naming ONE nested field directly instead of the
         whole attrset, that partial definition sits at normal priority and silently discarded
@@ -84,7 +94,8 @@ let
   # drop-in file instead -- systemd's own native override mechanism.
   # Only fields the spec actually set produce a line; the [Unit] section
   # is omitted entirely when restartSec is unset.
-  unitDropinEntry = name: spec:
+  unitDropinEntry =
+    name: spec:
     let
       cleanName = removeSuffix ".service" name;
       serviceLines =
@@ -95,8 +106,10 @@ let
         ++ optional (spec.oomScoreAdjust != null) "OOMScoreAdjust=${toString spec.oomScoreAdjust}"
         ++ optional (spec.managedOOMPreference != null) "ManagedOOMPreference=${spec.managedOOMPreference}"
         ++ optional (spec.restartSec != null) "RestartSec=${spec.restartSec}";
-      unitLines =
-        optionals (spec.restartSec != null) [ "StartLimitBurst=20" "StartLimitIntervalSec=5min" ];
+      unitLines = optionals (spec.restartSec != null) [
+        "StartLimitBurst=20"
+        "StartLimitIntervalSec=5min"
+      ];
     in
     {
       name = "systemd/system/${cleanName}.service.d/nixram-oom-protect.conf";
@@ -144,7 +157,8 @@ in
     # differently-shaped oomd setup for round one). SwapUsedLimit -- system-
     # manager has no `systemd.oomd.*` option surface at all, so it renders as
     # its own oomd.conf.d drop-in instead of a native option.
-    environment.etc = listToAttrs (mapAttrsToList unitDropinEntry cfg.oomd.units)
+    environment.etc =
+      listToAttrs (mapAttrsToList unitDropinEntry cfg.oomd.units)
       // optionalAttrs (cfg.oomd.swapUsedLimitPercent != null) {
         "systemd/oomd.conf.d/nixram-swap-used-limit.conf" = {
           replaceExisting = true;
@@ -183,15 +197,15 @@ in
     #
     # mkDefault is kept INSIDE, so a host can still override either slice with
     # a plain assignment when oomd IS enabled -- that escape hatch must not regress.
-    systemd.slices = listToAttrs (mapAttrsToList sacrificialSliceEntry cfg.oomd.sacrificialSlices)
+    systemd.slices =
+      listToAttrs (mapAttrsToList sacrificialSliceEntry cfg.oomd.sacrificialSlices)
       // optionalAttrs cfg.oomd.enable {
         "-".sliceConfig = mkDefault pressureSliceConfig;
         "user".sliceConfig = mkDefault pressureSliceConfig;
       };
 
     # See `sliceCollapseWarning`'s own comment, above.
-    warnings = optionals cfg.oomd.enable
-      (sliceCollapseWarning "-" ++ sliceCollapseWarning "user");
+    warnings = optionals cfg.oomd.enable (sliceCollapseWarning "-" ++ sliceCollapseWarning "user");
 
     systemd.services.nixram-pressure-diagnostics = mkIf cfg.oomd.pressureDiagnostics.enable {
       description = "nixram PSI pressure diagnostic snapshot (memory + io, for zswap severity correlation)";

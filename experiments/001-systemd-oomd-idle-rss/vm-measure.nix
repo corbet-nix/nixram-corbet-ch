@@ -15,16 +15,23 @@
 pkgs.testers.nixosTest {
   name = "nixram-001-oomd-idle-rss";
 
-  nodes.machine = { config, pkgs, lib, ... }: {
-    imports = [ nixramModule ];
-    nixram = {
-      enable = true;
-      level = "256M";
-      oomd.enable = lib.mkForce true; # override the 256M default (off) to measure the cost being traded away
+  nodes.machine =
+    {
+      config,
+      pkgs,
+      lib,
+      ...
+    }:
+    {
+      imports = [ nixramModule ];
+      nixram = {
+        enable = true;
+        level = "256M";
+        oomd.enable = lib.mkForce true; # override the 256M default (off) to measure the cost being traded away
+      };
+      virtualisation.memorySize = 256;
+      virtualisation.cores = 1;
     };
-    virtualisation.memorySize = 256;
-    virtualisation.cores = 1;
-  };
 
   testScript = ''
     machine.start()

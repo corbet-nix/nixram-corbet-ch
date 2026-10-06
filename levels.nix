@@ -48,8 +48,20 @@
 
 {
   levelNames = [
-    "256M" "512M" "1G" "2G" "4G" "6G" "8G"
-    "10G" "12G" "16G" "24G" "32G" "64G" "128G"
+    "256M"
+    "512M"
+    "1G"
+    "2G"
+    "4G"
+    "6G"
+    "8G"
+    "10G"
+    "12G"
+    "16G"
+    "24G"
+    "32G"
+    "64G"
+    "128G"
   ];
 
   levels = {
@@ -92,53 +104,53 @@
       # genuine pressure argues otherwise. Dire tiers are already eager by
       # design (lean into zram willingly, no low baseline to relieve from
       # in the first place), so there's nothing for a relief valve to do.
-      watermarkScaleFactor = 200;   # extrapolated -- rationale.md [5]
-      watermarkBoostFactor = 0;     # sourced -- rationale.md [5]
+      watermarkScaleFactor = 200; # extrapolated -- rationale.md [5]
+      watermarkBoostFactor = 0; # sourced -- rationale.md [5]
       minFreeKbytesOverride = null; # default -- rationale.md [6]
-      mglruMinTtlMs = 0;            # own-measured -- rationale.md [7]
+      mglruMinTtlMs = 0; # own-measured -- rationale.md [7]
 
       oomd = {
         enable = false;
         # extrapolated, DELIBERATE -- a reasoned tradeoff, not a
         # measured number. oomd's idle RSS on a 256M box is UNMEASURED;
         # that measurement is experiments/001. rationale.md [8].
-        pressureLimitPercent = 60;  # sourced (dormant while disabled)
-        pressureDurationSec = 30;   # sourced (dormant while disabled)
+        pressureLimitPercent = 60; # sourced (dormant while disabled)
+        pressureDurationSec = 30; # sourced (dormant while disabled)
       };
     };
 
     "512M" = {
       ramMiB = 512;
       zram = {
-        diskSizeExpr = "ram";  # extrapolated -- [1], full-RAM logical capacity
+        diskSizeExpr = "ram"; # extrapolated -- [1], full-RAM logical capacity
         compressionAlgorithm = "zstd(level=3)"; # directed, the operator: "everything up to a GB goes to zstd primary and done" -- [9]
         recompressionAlgorithm = null;
         recompressionTimerEnableByDefault = false;
         # 256M-1G all share this shape -- see the 256M block above. rationale.md [9].
-        priority = 100;                              # sourced -- [12]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 120;             # directed -- [3] (dire/eager, same as 256M)
+      swappiness = 120; # directed -- [3] (dire/eager, same as 256M)
       swappinessReliefEnableByDefault = false; # extrapolated -- [3], no relief valve needed, dire tiers already eager
-      watermarkScaleFactor = 200;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 200; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8] (on above 256M)
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8] (on above 256M)
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "1G" = {
       ramMiB = 1024;
       zram = {
-        diskSizeExpr = "ram";  # extrapolated -- [1], full-RAM logical capacity
+        diskSizeExpr = "ram"; # extrapolated -- [1], full-RAM logical capacity
         compressionAlgorithm = "zstd(level=3)"; # directed -- [9], the operator: "we go for zstd directly"
         recompressionAlgorithm = null;
         recompressionTimerEnableByDefault = false;
         # zstd-primary/no-recompression -- 256M-1G all share this shape. rationale.md [9], [11].
-        priority = 100;                              # sourced -- [12]
+        priority = 100; # sourced -- [12]
       };
       swappiness = 120;
       # directed -- EAGER, unified with 256M/512M: "with 1GB RAM, you need to get whatever you
@@ -147,21 +159,21 @@
       # story reluctant tiers (2G+) are reasoned from. rationale.md [3].
       swappinessReliefEnableByDefault = false;
       # extrapolated -- [3], no relief valve needed, dire tiers already eager
-      watermarkScaleFactor = 200;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 200; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "2G" = {
       ramMiB = 2048;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4";
         # extrapolated, own-measured -- [9]. Cheap-primary + recompression, for a workload
         # compute-boundedness reason (see rationale.md [9]) -- this shape belongs to 2G+ only.
@@ -226,197 +238,197 @@
         # change first (secondary params to algorithm_params as "priority=N
         # level=M"), not a levels.nix edit.
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 150;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 150; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "4G" = {
       ramMiB = 4096;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 150;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 150; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "6G" = {
       ramMiB = 6144;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 150;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 150; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "8G" = {
       ramMiB = 8192;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 150;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 150; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "10G" = {
       ramMiB = 10240;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
       watermarkScaleFactor = 125;
       # sourced -- the one flat value Pop!_OS actually validated.
       # rationale.md [5].
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "12G" = {
       ramMiB = 12288;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 125;   # sourced -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 125; # sourced -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "16G" = {
       ramMiB = 16384;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 125;   # sourced -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 125; # sourced -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "24G" = {
       ramMiB = 24576;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 125;   # sourced -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 125; # sourced -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "32G" = {
       ramMiB = 32768;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], logical capacity
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
         recompressionAlgorithm = "zstd"; # extrapolated, policy call -- [11]; bare on purpose, see 2G
-        recompressionTimerEnableByDefault = true;   # extrapolated -- [11]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated -- [11]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 125;   # sourced -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 125; # sourced -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
@@ -425,49 +437,49 @@
       zram = {
         diskSizeExpr = "ram * 75 / 100";
         # extrapolated -- [1], logical capacity; 48 GiB at this tier.
-        compressionAlgorithm = "lz4";           # extrapolated, own-measured -- [9]
-        recompressionAlgorithm = "zstd";        # bare on purpose, see 2G
+        compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
+        recompressionAlgorithm = "zstd"; # bare on purpose, see 2G
         recompressionTimerEnableByDefault = true;
         # extrapolated, low marginal value at this tier -- left on by
         # default for consistency; documented alternative is
         # `nixram.mode = "none"` for single-big-workload boxes.
         # rationale.md [13].
-        priority = 100;                              # sourced -- [12]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 100;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 100; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
 
     "128G" = {
       ramMiB = 131072;
       zram = {
-        diskSizeExpr = "ram * 75 / 100";  # extrapolated -- [1], 96 GiB here, the operator's own directed correction (was 64 GiB)
-        compressionAlgorithm = "lz4";           # directed, the operator: "we should use lz4 and then zstd" -- [9]
+        diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], 96 GiB here, the operator's own directed correction (was 64 GiB)
+        compressionAlgorithm = "lz4"; # directed, the operator: "we should use lz4 and then zstd" -- [9]
         # This is the tier corbet-server actually runs, and the one the EINVAL
         # documented at 2G was measured on. Bare on purpose -- see 2G.
         recompressionAlgorithm = "zstd";
-        recompressionTimerEnableByDefault = true;  # extrapolated, low value -- [13]
-        priority = 100;                              # sourced -- [12]
+        recompressionTimerEnableByDefault = true; # extrapolated, low value -- [13]
+        priority = 100; # sourced -- [12]
       };
-      swappiness = 10;              # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
+      swappiness = 10; # directed -- [3], the operator's own real historical data point (a long-running NAS-class server ran 10)
       swappinessReliefEnableByDefault = true; # extrapolated -- [3], PSI-gated relief valve, reluctant tiers only
-      watermarkScaleFactor = 100;   # extrapolated -- [5]
-      watermarkBoostFactor = 0;     # sourced -- [5]
+      watermarkScaleFactor = 100; # extrapolated -- [5]
+      watermarkBoostFactor = 0; # sourced -- [5]
       minFreeKbytesOverride = null; # default -- [6]
-      mglruMinTtlMs = 0;            # own-measured -- [7]
+      mglruMinTtlMs = 0; # own-measured -- [7]
       oomd = {
-        enable = true;              # extrapolated -- [8]
-        pressureLimitPercent = 60;  # sourced -- [10]
-        pressureDurationSec = 30;   # sourced -- [10]
+        enable = true; # extrapolated -- [8]
+        pressureLimitPercent = 60; # sourced -- [10]
+        pressureDurationSec = 30; # sourced -- [10]
       };
     };
   };

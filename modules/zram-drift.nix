@@ -65,7 +65,7 @@ let
   # populated on today's nixpkgs (nixos/modules/config/zram.nix renders zramSwap through
   # zram-generator too), and reading it anyway would be a trap: its `zram-size` is that module's
   # own expression shape, e.g. "min(40 / 100 * ram, 104857600 / 1024 / 1024)", which the parser
-# below does not recognise and would report as unverifiable drift on every boot.
+  # below does not recognise and would report as unverifiable drift on every boot.
   zcfg = if nixramOwned then (config.services.zram-generator.settings.zram0 or { }) else { };
 
   declaredSize = zcfg.zram-size or null;
@@ -88,10 +88,7 @@ let
   # path of a check whose whole job is to be trustworthy.
   primaryAlgoOf =
     spec:
-    if spec == null then
-      null
-    else
-      lib.head (lib.splitString "(" (lib.head (lib.splitString " " spec)));
+    if spec == null then null else lib.head (lib.splitString "(" (lib.head (lib.splitString " " spec)));
 
   declaredPrimaryAlgo = primaryAlgoOf declaredAlgo;
 
@@ -205,29 +202,35 @@ in
 
         if [ ! -d "$dev" ]; then
           echo "nixram-zram-drift: $dev absent -- no zram device to verify." >&2
-          ${if legacyOwned
-            then ''echo "  zramSwap.enable is on and declared one, so it should exist by now." >&2''
-            else ''echo "  mode is \"zram\" and this module declared one, so it should exist by now." >&2''}
+          ${
+            if legacyOwned then
+              ''echo "  zramSwap.enable is on and declared one, so it should exist by now." >&2''
+            else
+              ''echo "  mode is \"zram\" and this module declared one, so it should exist by now." >&2''
+          }
           exit 1
         fi
 
-        ${lib.optionalString (declaredSize != null) (parseExpr declaredSize + ''
-          actual=$(cat "$dev/disksize")
-          if [ "$expected" = "?" ]; then
-            echo "nixram-zram-drift: cannot verify size -- unrecognised expression ${declaredSize}." >&2
-            echo "  live disksize is $actual bytes; check it by hand." >&2
-            drift=1
-          # 2 MiB of slack: the generator truncates to whole MiB and the kernel page-aligns what
-          # it is given, so the live value is near the declared one but rarely equal to the byte.
-          # Anything inside this window is the same intent; anything outside is real drift (the
-          # case that motivated this module was off by a factor of nearly four).
-          elif [ "$expected" != "0" ] && { [ $(( actual > expected ? actual - expected : expected - actual )) -gt 2097152 ]; }; then
-            echo "nixram-zram-drift: DISKSIZE MISMATCH" >&2
-            echo "  declared ${declaredSize} = $expected bytes" >&2
-            echo "  live                     $actual bytes" >&2
-            drift=1
-          fi
-        '')}
+        ${lib.optionalString (declaredSize != null) (
+          parseExpr declaredSize
+          + ''
+            actual=$(cat "$dev/disksize")
+            if [ "$expected" = "?" ]; then
+              echo "nixram-zram-drift: cannot verify size -- unrecognised expression ${declaredSize}." >&2
+              echo "  live disksize is $actual bytes; check it by hand." >&2
+              drift=1
+            # 2 MiB of slack: the generator truncates to whole MiB and the kernel page-aligns what
+            # it is given, so the live value is near the declared one but rarely equal to the byte.
+            # Anything inside this window is the same intent; anything outside is real drift (the
+            # case that motivated this module was off by a factor of nearly four).
+            elif [ "$expected" != "0" ] && { [ $(( actual > expected ? actual - expected : expected - actual )) -gt 2097152 ]; }; then
+              echo "nixram-zram-drift: DISKSIZE MISMATCH" >&2
+              echo "  declared ${declaredSize} = $expected bytes" >&2
+              echo "  live                     $actual bytes" >&2
+              drift=1
+            fi
+          ''
+        )}
 
         ${lib.optionalString (legacyOwned && legacyPercent != null) ''
           # LEGACY SIZE. No expression parser here, and deliberately so: `zramSwap.memoryPercent`
@@ -248,7 +251,9 @@ in
           actual=$(cat "$dev/disksize")
           if [ $(( actual > expected ? actual - expected : expected - actual )) -gt 2097152 ]; then
             echo "nixram-zram-drift: DISKSIZE MISMATCH" >&2
-            echo "  declared zramSwap.memoryPercent = ${toString legacyPercent}%${lib.optionalString (legacyMemoryMax != null) " (capped by memoryMax = ${toString legacyMemoryMax})"} -> $expected bytes" >&2
+            echo "  declared zramSwap.memoryPercent = ${toString legacyPercent}%${
+              lib.optionalString (legacyMemoryMax != null) " (capped by memoryMax = ${toString legacyMemoryMax})"
+            } -> $expected bytes" >&2
             echo "  live                              $actual bytes" >&2
             echo "  (this host runs mode=\"none\": the declaration above is nixpkgs' legacy zramSwap" >&2
             echo "   module's, not nixram's -- nixram only publishes the percentage to it.)" >&2
@@ -305,33 +310,36 @@ in
           fi
         ''}
 
-        ${lib.optionalString (expectedAlgo != null) (''
-          # comp_algorithm lists every algorithm with the ACTIVE one in [brackets].
-          active=$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$dev/comp_algorithm" 2>/dev/null || echo "")
-          want=${lib.escapeShellArg expectedAlgo}
-          if [ -n "$active" ] && [ "$active" != "$want" ]; then
-            echo "nixram-zram-drift: ALGORITHM MISMATCH -- declared primary '$want', live '$active'" >&2
-            drift=1
-          fi
-        '' + lib.optionalString (nixramOwned && declaredAlgo != null) ''
+        ${lib.optionalString (expectedAlgo != null) (
+          ''
+            # comp_algorithm lists every algorithm with the ACTIVE one in [brackets].
+            active=$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$dev/comp_algorithm" 2>/dev/null || echo "")
+            want=${lib.escapeShellArg expectedAlgo}
+            if [ -n "$active" ] && [ "$active" != "$want" ]; then
+              echo "nixram-zram-drift: ALGORITHM MISMATCH -- declared primary '$want', live '$active'" >&2
+              drift=1
+            fi
+          ''
+          + lib.optionalString (nixramOwned && declaredAlgo != null) ''
 
-          case ${lib.escapeShellArg declaredAlgo} in
-            *' '*)
-              # First line only, via `read` rather than `$(cat ...)`: the kernel pads this
-              # attribute with trailing NUL bytes, and command substitution strips them with a
-              # "ignored null byte in input" warning on every single run -- noise in the journal
-              # of a unit whose output is supposed to mean something.
-              recomp=""
-              if [ -r "$dev/recomp_algorithm" ]; then
-                read -r recomp < "$dev/recomp_algorithm" || :
-              fi
-              if [ -z "$recomp" ]; then
-                echo "nixram-zram-drift: RECOMPRESSION NOT CONFIGURED" >&2
-                echo "  declared '${declaredAlgo}' asks for a secondary pass; recomp_algorithm is empty." >&2
-                drift=1
-              fi ;;
-          esac
-        '')}
+            case ${lib.escapeShellArg declaredAlgo} in
+              *' '*)
+                # First line only, via `read` rather than `$(cat ...)`: the kernel pads this
+                # attribute with trailing NUL bytes, and command substitution strips them with a
+                # "ignored null byte in input" warning on every single run -- noise in the journal
+                # of a unit whose output is supposed to mean something.
+                recomp=""
+                if [ -r "$dev/recomp_algorithm" ]; then
+                  read -r recomp < "$dev/recomp_algorithm" || :
+                fi
+                if [ -z "$recomp" ]; then
+                  echo "nixram-zram-drift: RECOMPRESSION NOT CONFIGURED" >&2
+                  echo "  declared '${declaredAlgo}' asks for a secondary pass; recomp_algorithm is empty." >&2
+                  drift=1
+                fi ;;
+            esac
+          ''
+        )}
 
         if [ "$drift" -ne 0 ]; then
           cat >&2 <<EOF

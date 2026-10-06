@@ -7,49 +7,56 @@
 pkgs.testers.nixosTest {
   name = "nixram-zram-unlimited";
 
-  nodes.machine = { config, lib, pkgs, ... }: {
-    imports = [ nixramModule ];
+  nodes.machine =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    {
+      imports = [ nixramModule ];
 
-    options.nixramTest.oldResidentCap = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-    };
+      options.nixramTest.oldResidentCap = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+      };
 
-    config = lib.mkMerge [
-      {
-        virtualisation.memorySize = 768;
-        environment.systemPackages = [ pkgs.python3 ];
+      config = lib.mkMerge [
+        {
+          virtualisation.memorySize = 768;
+          environment.systemPackages = [ pkgs.python3 ];
 
-        # Boot the old contract: same size/algorithm as the new 1G-rounded
-        # policy, but with the unsafe resident key present. The specialisation
-        # below disables only this conditional definition and enables nixram,
-        # giving switch-to-configuration a real key-removal transition.
-        nixram = {
-          enable = false;
-          level = "1G";
-          mode = "zram";
-          oomd.enable = false;
-        };
-        services.zram-generator = {
-          enable = true;
-          settings.zram0 = {
-            zram-size = "ram";
-            compression-algorithm = "zstd(level=3)";
-            swap-priority = 100;
+          # Boot the old contract: same size/algorithm as the new 1G-rounded
+          # policy, but with the unsafe resident key present. The specialisation
+          # below disables only this conditional definition and enables nixram,
+          # giving switch-to-configuration a real key-removal transition.
+          nixram = {
+            enable = false;
+            level = "1G";
+            mode = "zram";
+            oomd.enable = false;
           };
-        };
+          services.zram-generator = {
+            enable = true;
+            settings.zram0 = {
+              zram-size = "ram";
+              compression-algorithm = "zstd(level=3)";
+              swap-priority = 100;
+            };
+          };
 
-        specialisation.nixram-new.configuration = {
-          nixramTest.oldResidentCap = lib.mkForce false;
-          nixram.enable = lib.mkForce true;
-        };
-      }
+          specialisation.nixram-new.configuration = {
+            nixramTest.oldResidentCap = lib.mkForce false;
+            nixram.enable = lib.mkForce true;
+          };
+        }
 
-      (lib.mkIf config.nixramTest.oldResidentCap {
-        services.zram-generator.settings.zram0.zram-resident-limit = "ram / 2";
-      })
-    ];
-  };
+        (lib.mkIf config.nixramTest.oldResidentCap {
+          services.zram-generator.settings.zram0.zram-resident-limit = "ram / 2";
+        })
+      ];
+    };
 
   testScript = ''
     machine.start()

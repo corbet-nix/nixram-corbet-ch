@@ -361,7 +361,11 @@ in
     };
 
     mode = mkOption {
-      type = types.enum [ "zram" "zswap" "none" ];
+      type = types.enum [
+        "zram"
+        "zswap"
+        "none"
+      ];
       default = "zram";
       description = ''
         `zram`  : an in-RAM compressed swap device. The default, and the
@@ -587,7 +591,10 @@ in
     };
 
     zswap.diskMedium = mkOption {
-      type = types.enum [ "ssd" "hdd" ];
+      type = types.enum [
+        "ssd"
+        "hdd"
+      ];
       default = "ssd";
       description = "The backing disk-swap medium behind zswap. Drives vm.page-cluster (2 for ssd, kernel default 3 for hdd) -- a disk-medium property, distinct from zram's page-cluster=0.";
     };
@@ -622,78 +629,88 @@ in
     };
 
     oomd.units = mkOption {
-      type = types.attrsOf (types.submodule {
-        options = {
-          memoryMin = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = "systemd MemoryMin= for this unit -- a hard reservation the kernel can NEVER reclaim.";
+      type = types.attrsOf (
+        types.submodule {
+          options = {
+            memoryMin = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              description = "systemd MemoryMin= for this unit -- a hard reservation the kernel can NEVER reclaim.";
+            };
+            memoryLow = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              description = "systemd MemoryLow= for this unit -- a soft floor, reclaimed only when nothing else is.";
+            };
+            memoryHigh = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              description = "systemd MemoryHigh= for this unit -- a throttle threshold.";
+            };
+            memoryMax = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              description = "systemd MemoryMax= for this unit -- a hard wall (the cgroup OOM-kills inside itself first).";
+            };
+            oomScoreAdjust = mkOption {
+              type = types.nullOr (types.ints.between (-1000) 1000);
+              default = -900;
+              description = "The kernel OOM killer's own last-resort fallback layer -- protects this unit even if systemd-oomd is disabled, absent, or too slow to react. Set null to leave unset for this unit.";
+            };
+            managedOOMPreference = mkOption {
+              type = types.nullOr (
+                types.enum [
+                  "omit"
+                  "avoid"
+                  "auto"
+                ]
+              );
+              default = "omit";
+              description = ''"omit" never a kill candidate, "avoid" merely de-prioritised, only meaningful while systemd-oomd actually runs. Set null to leave unset for this unit.'';
+            };
+            restartSec = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              description = ''
+                Escape hatch: RestartSec= for this unit, paired with a
+                generous StartLimitBurst/IntervalSec so a brief oomd/kernel
+                OOM kill self-heals instead of latching the unit "failed".
+                Off (null) by default -- most units don't need this; it
+                exists for data services worth restarting fast after a
+                memory-pressure kill. Rendered via `mkDefault`; if the
+                unit's own upstream module sets `serviceConfig.RestartSec`
+                as a plain (non-mkDefault) value, that plain value silently
+                wins with no error -- use `restartSecForce` below instead
+                in that situation.
+              '';
+            };
+            restartSecForce = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              description = ''
+                Same as `restartSec`, but rendered via `mkForce` instead of
+                `mkDefault`. Exists because some nixpkgs service modules
+                set their OWN `serviceConfig.RestartSec` as a plain
+                (non-mkDefault) value -- e.g. `services.pocket-id`'s own
+                module hardcodes `RestartSec = 1` directly -- which
+                silently beats `restartSec`'s `mkDefault` rendering with no
+                error and no warning (confirmed empirically against that
+                module). Use this ONLY for a unit verified to need it:
+                `restartSec` remains the right choice everywhere else,
+                since a value set via `mkForce` can no longer be overridden
+                again by a host that legitimately wants something else.
+                Carries the same StartLimitBurst/IntervalSec pairing as
+                `restartSec` (still via `mkDefault` -- no upstream module
+                observed so far has contested those two fields, only
+                RestartSec itself).
+              '';
+            };
           };
-          memoryLow = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = "systemd MemoryLow= for this unit -- a soft floor, reclaimed only when nothing else is.";
-          };
-          memoryHigh = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = "systemd MemoryHigh= for this unit -- a throttle threshold.";
-          };
-          memoryMax = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = "systemd MemoryMax= for this unit -- a hard wall (the cgroup OOM-kills inside itself first).";
-          };
-          oomScoreAdjust = mkOption {
-            type = types.nullOr (types.ints.between (-1000) 1000);
-            default = -900;
-            description = "The kernel OOM killer's own last-resort fallback layer -- protects this unit even if systemd-oomd is disabled, absent, or too slow to react. Set null to leave unset for this unit.";
-          };
-          managedOOMPreference = mkOption {
-            type = types.nullOr (types.enum [ "omit" "avoid" "auto" ]);
-            default = "omit";
-            description = ''"omit" never a kill candidate, "avoid" merely de-prioritised, only meaningful while systemd-oomd actually runs. Set null to leave unset for this unit.'';
-          };
-          restartSec = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = ''
-              Escape hatch: RestartSec= for this unit, paired with a
-              generous StartLimitBurst/IntervalSec so a brief oomd/kernel
-              OOM kill self-heals instead of latching the unit "failed".
-              Off (null) by default -- most units don't need this; it
-              exists for data services worth restarting fast after a
-              memory-pressure kill. Rendered via `mkDefault`; if the
-              unit's own upstream module sets `serviceConfig.RestartSec`
-              as a plain (non-mkDefault) value, that plain value silently
-              wins with no error -- use `restartSecForce` below instead
-              in that situation.
-            '';
-          };
-          restartSecForce = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = ''
-              Same as `restartSec`, but rendered via `mkForce` instead of
-              `mkDefault`. Exists because some nixpkgs service modules
-              set their OWN `serviceConfig.RestartSec` as a plain
-              (non-mkDefault) value -- e.g. `services.pocket-id`'s own
-              module hardcodes `RestartSec = 1` directly -- which
-              silently beats `restartSec`'s `mkDefault` rendering with no
-              error and no warning (confirmed empirically against that
-              module). Use this ONLY for a unit verified to need it:
-              `restartSec` remains the right choice everywhere else,
-              since a value set via `mkForce` can no longer be overridden
-              again by a host that legitimately wants something else.
-              Carries the same StartLimitBurst/IntervalSec pairing as
-              `restartSec` (still via `mkDefault` -- no upstream module
-              observed so far has contested those two fields, only
-              RestartSec itself).
-            '';
-          };
-        };
-      });
-      default = { "sshd.service" = { }; };
+        }
+      );
+      default = {
+        "sshd.service" = { };
+      };
       description = ''
         Per-unit memory-pressure protection, keyed by systemd unit name
         (the `.service` suffix is accepted and normalized away; a name
@@ -712,23 +729,25 @@ in
     };
 
     oomd.sacrificialSlices = mkOption {
-      type = types.attrsOf (types.submodule {
-        options = {
-          memoryHigh = mkOption {
-            type = types.str;
-            description = "systemd MemoryHigh= for this slice (throttle threshold).";
+      type = types.attrsOf (
+        types.submodule {
+          options = {
+            memoryHigh = mkOption {
+              type = types.str;
+              description = "systemd MemoryHigh= for this slice (throttle threshold).";
+            };
+            memoryMax = mkOption {
+              type = types.str;
+              description = "systemd MemoryMax= for this slice (hard wall).";
+            };
+            pressureLimitPercent = mkOption {
+              type = types.ints.between 1 100;
+              default = 60;
+              description = "PSI ManagedOOMMemoryPressureLimit for this slice -- deliberately NOT tied to the level's own oomd.pressureLimitPercent, since a sacrificial slice usually wants to trip well before the box-wide limit.";
+            };
           };
-          memoryMax = mkOption {
-            type = types.str;
-            description = "systemd MemoryMax= for this slice (hard wall).";
-          };
-          pressureLimitPercent = mkOption {
-            type = types.ints.between 1 100;
-            default = 60;
-            description = "PSI ManagedOOMMemoryPressureLimit for this slice -- deliberately NOT tied to the level's own oomd.pressureLimitPercent, since a sacrificial slice usually wants to trip well before the box-wide limit.";
-          };
-        };
-      });
+        }
+      );
       default = { };
       description = ''
         Named systemd slices deliberately given NO oomd avoid/omit
@@ -851,227 +870,235 @@ in
     };
   };
 
-  config = mkIf cfg.enable (let
-    # ── hardware.totalMiB cross-check ─────────────────────────────────
-    #
-    # `zram.diskSizeOverride` is, in the common case, a zram-generator
-    # EXPRESSION string evaluated against
-    # its own runtime `ram` variable at boot ("ram * 75 / 100",
-    # "min(ram/2,8192)") -- opaque to Nix, and there is no sound way to
-    # eval-time-check an expression Nix cannot itself evaluate. But
-    # zram-generator's syntax also accepts a BARE integer as a literal
-    # absolute MiB size, with no `ram` term anywhere in it -- and that
-    # one shape IS checkable: an absolute ceiling above what is
-    # physically installed can never be reached, on any kernel, ever.
-    # That is not a tuning trade-off this project should stay quiet
-    # about, it is the same class of "real, catchable bug" the arch/
-    # microarch and reserved-name assertions elsewhere in this file
-    # exist for -- so it earns an assertion, gated (like all of them)
-    # on the fact actually being known: `hardware.totalMiB` is
-    # optional (see its own description above), and an override cannot
-    # be checked against a total nobody stated.
-    #
-    # Deliberately NOT extended to a `level` vs. `hardware.totalMiB`
-    # bucket-consistency check (i.e. "does the chosen level match the
-    # anchor `detect-level` would have picked for this total"): the
-    # override options above exist precisely so an operator can steer
-    # away from a level's own computed formula on purpose, and a host
-    # that states its real RAM for record-keeping while intentionally
-    # running a smaller level's tighter budget (a deliberate safety
-    # margin, not a mistake) is a legitimate configuration this module
-    # has no business failing. Physical impossibility is checkable and
-    # sound; "did you mean a different level" is a question only the
-    # operator can answer.
-    literalOverrideMiB = str:
-      if str != null && builtins.match "[0-9]+" str != null
-      then lib.toInt str
-      else null;
+  config = mkIf cfg.enable (
+    let
+      # ── hardware.totalMiB cross-check ─────────────────────────────────
+      #
+      # `zram.diskSizeOverride` is, in the common case, a zram-generator
+      # EXPRESSION string evaluated against
+      # its own runtime `ram` variable at boot ("ram * 75 / 100",
+      # "min(ram/2,8192)") -- opaque to Nix, and there is no sound way to
+      # eval-time-check an expression Nix cannot itself evaluate. But
+      # zram-generator's syntax also accepts a BARE integer as a literal
+      # absolute MiB size, with no `ram` term anywhere in it -- and that
+      # one shape IS checkable: an absolute ceiling above what is
+      # physically installed can never be reached, on any kernel, ever.
+      # That is not a tuning trade-off this project should stay quiet
+      # about, it is the same class of "real, catchable bug" the arch/
+      # microarch and reserved-name assertions elsewhere in this file
+      # exist for -- so it earns an assertion, gated (like all of them)
+      # on the fact actually being known: `hardware.totalMiB` is
+      # optional (see its own description above), and an override cannot
+      # be checked against a total nobody stated.
+      #
+      # Deliberately NOT extended to a `level` vs. `hardware.totalMiB`
+      # bucket-consistency check (i.e. "does the chosen level match the
+      # anchor `detect-level` would have picked for this total"): the
+      # override options above exist precisely so an operator can steer
+      # away from a level's own computed formula on purpose, and a host
+      # that states its real RAM for record-keeping while intentionally
+      # running a smaller level's tighter budget (a deliberate safety
+      # margin, not a mistake) is a legitimate configuration this module
+      # has no business failing. Physical impossibility is checkable and
+      # sound; "did you mean a different level" is a question only the
+      # operator can answer.
+      literalOverrideMiB =
+        str: if str != null && builtins.match "[0-9]+" str != null then lib.toInt str else null;
 
-    oversizedZramOverrides = filter
-      (o: o.miB != null && cfg.hardware.totalMiB != null && o.miB > cfg.hardware.totalMiB)
-      [
-        { option = "zram.diskSizeOverride"; miB = literalOverrideMiB cfg.zram.diskSizeOverride; }
-      ];
+      oversizedZramOverrides =
+        filter (o: o.miB != null && cfg.hardware.totalMiB != null && o.miB > cfg.hardware.totalMiB)
+          [
+            {
+              option = "zram.diskSizeOverride";
+              miB = literalOverrideMiB cfg.zram.diskSizeOverride;
+            }
+          ];
 
-    # ── zram.legacyPercent's lookup ─────────────────────────────────────
-    #
-    # Deliberately NOT part of levels.nix's own 14-tier schema: that file
-    # is this project's core memory-tuning table (every tunable there
-    # tagged sourced/directed/extrapolated/default against this project's
-    # own zram-generator + oomd + sysctl mechanism). This lookup is
-    # narrower compatibility glue for one specific situation -- a host
-    # still on nixpkgs' own legacy `zramSwap` module for its actual swap
-    # device -- and adding a mostly-null field to all fourteen tiers for
-    # that would blur the two concerns. Absent (not `null`-at-every-tier
-    # padding) is the honest shape here: only the levels this project has
-    # actually been asked to supply a number for appear at all.
-    legacyZramPercentByLevel = {
-      "512M" = 40;
-      # Carried over from "1G" below rather than measured at this size:
-      # both are the same class of box (a sub-gigabyte VPS on the legacy
-      # module), so the number is inherited, not independently validated.
-      # Stated plainly because an inherited figure and a measured one
-      # deserve different amounts of trust.
-      "1G" = 40;
-      # Measured, not inferred: at 25% the pool reached 81% occupancy
-      # within 40 minutes of a fresh boot, leaving no headroom before a
-      # reclaim livelock resumed. 40% holds on the same workload. This is
-      # the one number here with an incident behind it.
-    };
+      # ── zram.legacyPercent's lookup ─────────────────────────────────────
+      #
+      # Deliberately NOT part of levels.nix's own 14-tier schema: that file
+      # is this project's core memory-tuning table (every tunable there
+      # tagged sourced/directed/extrapolated/default against this project's
+      # own zram-generator + oomd + sysctl mechanism). This lookup is
+      # narrower compatibility glue for one specific situation -- a host
+      # still on nixpkgs' own legacy `zramSwap` module for its actual swap
+      # device -- and adding a mostly-null field to all fourteen tiers for
+      # that would blur the two concerns. Absent (not `null`-at-every-tier
+      # padding) is the honest shape here: only the levels this project has
+      # actually been asked to supply a number for appear at all.
+      legacyZramPercentByLevel = {
+        "512M" = 40;
+        # Carried over from "1G" below rather than measured at this size:
+        # both are the same class of box (a sub-gigabyte VPS on the legacy
+        # module), so the number is inherited, not independently validated.
+        # Stated plainly because an inherited figure and a measured one
+        # deserve different amounts of trust.
+        "1G" = 40;
+        # Measured, not inferred: at 25% the pool reached 81% occupancy
+        # within 40 minutes of a fresh boot, leaving no headroom before a
+        # reclaim livelock resumed. 40% holds on the same workload. This is
+        # the one number here with an incident behind it.
+      };
 
-    # ── pageClusterHint's value ─────────────────────────────────────────
-    #
-    # sourced -- docs/rationale.md [4]. 0 means "read 2^0 = one page per
-    # swap-in". A zram fault is a decompression, not a seek, so the
-    # readahead that pays for itself on a rotating (kernel default 3) or
-    # even an SSD-backed swap device (zswap mode's 2) only burns CPU here
-    # and fills RAM with pages nobody asked for. A property of the MEDIUM,
-    # identical at every level -- which is why this is a flat constant
-    # while its sibling below is tier-scoped.
-    zramPageCluster = 0;
+      # ── pageClusterHint's value ─────────────────────────────────────────
+      #
+      # sourced -- docs/rationale.md [4]. 0 means "read 2^0 = one page per
+      # swap-in". A zram fault is a decompression, not a seek, so the
+      # readahead that pays for itself on a rotating (kernel default 3) or
+      # even an SSD-backed swap device (zswap mode's 2) only burns CPU here
+      # and fills RAM with pages nobody asked for. A property of the MEDIUM,
+      # identical at every level -- which is why this is a flat constant
+      # while its sibling below is tier-scoped.
+      zramPageCluster = 0;
 
-    # ── vfsCachePressureHint's value, and why only dire tiers get one ───
-    #
-    # own-measured, real production evidence -- verified live via SSH against
-    # three actual boxes running zram (none of them nixram itself; all three
-    # predate it), then cross-checked against their own source repos rather
-    # than trusting the live sysctl dump alone. That second step is the whole
-    # method: a value that looks like a stale leftover default can be a
-    # deliberate, documented choice, and a value that looks deliberate can
-    # turn out to be nobody's decision at all. Only the config history tells
-    # the two apart, and on this sysctl it separated all three readings.
-    #
-    # e2-micro (1G, a real "dire" tier) runs vfs_cache_pressure=200 in
-    # production -- not inherited and not accidental: it is "Step 5" of a
-    # documented, red-teamed hardening bisection (infra
-    # modules/nixos/profiles/base.nix), chosen specifically to evict
-    # inode/dentry caches aggressively once memory gets genuinely tight on a
-    # box with almost nothing to spare. vultr (512M, dire) declares nothing
-    # for this sysctl and reads the kernel default (100) live.
-    #
-    # NO RELUCTANT-TIER EVIDENCE EXISTS ANYWHERE IN THIS PROJECT. The
-    # 128G-class reference server reads 50 live, and that 50 is not a
-    # memory-tuning decision by anyone: the host declares nothing for this
-    # sysctl. The value is written into its kernel by a privileged desktop
-    # container that shares it: the container's distro ships
-    # vm.vfs_cache_pressure=50 -- alongside vm.swappiness=100 and
-    # vm.page-cluster=0 -- in its own /usr/lib/sysctl.d, and vm.* sysctls are
-    # not namespaced, so a container applying its desktop defaults retunes
-    # the host underneath it. Nothing masks that file, so the host's reading
-    # is contaminated today and stays that way until something does; masking
-    # it is a host-side decision, not this module's, and either way the 50
-    # never becomes evidence. A number nobody chose was never a data point.
-    #
-    # The dire-only scope survives the loss of that (false) reluctant-tier
-    # reading, on the ground it should have rested on all along: there is no
-    # reluctant-tier measurement to extrapolate from. And the weak signal
-    # that does exist points the OTHER WAY -- that container distro's own
-    # desktop default is 50, and this project's own directed zswap value is
-    # 80, both BELOW the kernel's 100, i.e. toward RETAINING dentry/inode
-    # cache on a box with RAM to spare, while 200 evicts twice as eagerly as
-    # the default. A reluctant tier has enough true RAM and enough file cache
-    # that aggressive dentry/inode eviction buys it nothing, so pushing a
-    # dire-tier survival value up the ladder is the one direction the
-    # available evidence actively argues against.
-    zramDireVfsCachePressure = 200;
-  in {
-    assertions = [
-      {
-        assertion = cfg.level != null;
-        message = ''
-          nixram.level must be set explicitly -- there is no
-          eval-time auto-detection by design (Nix evaluation is pure
-          and static; it cannot read a target machine's live
-          /proc/meminfo). Run `nix run <flake>#detect-level` on the
-          target machine once, then paste the printed
-          `nixram.level = "...";` line into your
-          configuration.
-        '';
-      }
-      {
-        assertion = cfg.mode == "zswap" -> config.swapDevices != [ ];
-        message = ''
-          nixram.mode = "zswap" requires at least one real
-          swapDevices entry -- zswap is a compressed CACHE in front of
-          disk-backed swap, not a swap device itself. Without a backing
-          swap device, zswap.enabled=1 is a no-op.
-        '';
-      }
-      {
-        assertion = (cfg.mode == "zram" && cfg.zram.recompressionTimer.enable) -> (
-          cfg.zram.recompressionAlgorithmOverride != null
-          || activeLevel.zram.recompressionAlgorithm != null
-        );
-        message = ''
-          nixram.zram.recompressionTimer.enable = true has no
-          effect at level "${activeLevelName}": its recompressionAlgorithm
-          is null (the 256M/512M/1G default -- primary-only compression,
-          no secondary idle-pass algorithm is ever registered on the
-          device), so the timer would arm a service that writes
-          "type=idle" to zram's recompress attribute with nothing for it
-          to do. Set zram.recompressionAlgorithmOverride (e.g.
-          "zstd(level=12)") alongside recompressionTimer.enable at this
-          level, or leave the timer off.
-        '';
-      }
-      {
-        assertion = cfg.mode == "zram" || (
-          cfg.zram.diskSizeOverride == null
-          && cfg.zram.priorityOverride == null
-          && cfg.zram.recompressionAlgorithmOverride == null
-          && cfg.zram.compressionAlgorithmOverride == null
-        );
-        message = ''
-          nixram.zram.* override option(s) are set but
-          nixram.mode is "${cfg.mode}", not "zram" -- these
-          options are silently inert outside zram mode (modules/zram.nix's
-          whole config block is gated on mode == "zram"). Either set
-          mode = "zram", or remove the zram.* override(s), so a leftover
-          override from a prior mode migration can't look active when it
-          isn't.
-        '';
-      }
-      {
-        # modules/oomd.nix builds `systemd.slices` as
-        # `listToAttrs (map sacrificialSliceEntry ...) // { "-" = ...; "user" = ...; }`
-        # -- a plain, shallow Nix `//`, not a module-system merge. A
-        # sacrificialSlices entry keyed "-"/"-.slice"/"user"/"user.slice"
-        # would be silently and completely discarded by that merge (the
-        # hardcoded literal on the right always wins the whole key), losing
-        # its MemoryHigh/MemoryMax containment with no build error at all.
-        assertion = !(cfg.oomd.sacrificialSlices ? "-")
-          && !(cfg.oomd.sacrificialSlices ? "-.slice")
-          && !(cfg.oomd.sacrificialSlices ? "user")
-          && !(cfg.oomd.sacrificialSlices ? "user.slice");
-        message = ''
-          nixram.oomd.sacrificialSlices must not use the reserved
-          names "-" / "-.slice" or "user" / "user.slice" -- those are the
-          two slices this module itself already manages (the box-wide PSI
-          root and user slices). A sacrificialSlices entry with either name
-          would be silently discarded by an internal merge, losing its
-          MemoryHigh/MemoryMax containment with no error. Pick a different
-          slice name for whatever workload you're sacrificing.
-        '';
-      }
-      {
-        # Same shallow-`//` hazard as above, for `systemd.services` this
-        # time: modules/oomd.nix merges `oomd.units` entries with its own
-        # hardcoded `nixram-pressure-diagnostics` service literal. A unit
-        # named exactly that would have its whole protection config
-        # (memory ladder, oomScoreAdjust, restartSec) silently discarded.
-        assertion = !(cfg.oomd.units ? "nixram-pressure-diagnostics")
-          && !(cfg.oomd.units ? "nixram-pressure-diagnostics.service");
-        message = ''
-          nixram.oomd.units must not use the reserved name
-          "nixram-pressure-diagnostics" (with or without the ".service"
-          suffix) -- that is this module's own internal PSI diagnostics
-          service name. A unit entry with that name would be silently
-          discarded by an internal merge, losing its protection config
-          with no error.
-        '';
-      }
-    ] ++ map
-      (o: {
+      # ── vfsCachePressureHint's value, and why only dire tiers get one ───
+      #
+      # own-measured, real production evidence -- verified live via SSH against
+      # three actual boxes running zram (none of them nixram itself; all three
+      # predate it), then cross-checked against their own source repos rather
+      # than trusting the live sysctl dump alone. That second step is the whole
+      # method: a value that looks like a stale leftover default can be a
+      # deliberate, documented choice, and a value that looks deliberate can
+      # turn out to be nobody's decision at all. Only the config history tells
+      # the two apart, and on this sysctl it separated all three readings.
+      #
+      # e2-micro (1G, a real "dire" tier) runs vfs_cache_pressure=200 in
+      # production -- not inherited and not accidental: it is "Step 5" of a
+      # documented, red-teamed hardening bisection (infra
+      # modules/nixos/profiles/base.nix), chosen specifically to evict
+      # inode/dentry caches aggressively once memory gets genuinely tight on a
+      # box with almost nothing to spare. vultr (512M, dire) declares nothing
+      # for this sysctl and reads the kernel default (100) live.
+      #
+      # NO RELUCTANT-TIER EVIDENCE EXISTS ANYWHERE IN THIS PROJECT. The
+      # 128G-class reference server reads 50 live, and that 50 is not a
+      # memory-tuning decision by anyone: the host declares nothing for this
+      # sysctl. The value is written into its kernel by a privileged desktop
+      # container that shares it: the container's distro ships
+      # vm.vfs_cache_pressure=50 -- alongside vm.swappiness=100 and
+      # vm.page-cluster=0 -- in its own /usr/lib/sysctl.d, and vm.* sysctls are
+      # not namespaced, so a container applying its desktop defaults retunes
+      # the host underneath it. Nothing masks that file, so the host's reading
+      # is contaminated today and stays that way until something does; masking
+      # it is a host-side decision, not this module's, and either way the 50
+      # never becomes evidence. A number nobody chose was never a data point.
+      #
+      # The dire-only scope survives the loss of that (false) reluctant-tier
+      # reading, on the ground it should have rested on all along: there is no
+      # reluctant-tier measurement to extrapolate from. And the weak signal
+      # that does exist points the OTHER WAY -- that container distro's own
+      # desktop default is 50, and this project's own directed zswap value is
+      # 80, both BELOW the kernel's 100, i.e. toward RETAINING dentry/inode
+      # cache on a box with RAM to spare, while 200 evicts twice as eagerly as
+      # the default. A reluctant tier has enough true RAM and enough file cache
+      # that aggressive dentry/inode eviction buys it nothing, so pushing a
+      # dire-tier survival value up the ladder is the one direction the
+      # available evidence actively argues against.
+      zramDireVfsCachePressure = 200;
+    in
+    {
+      assertions = [
+        {
+          assertion = cfg.level != null;
+          message = ''
+            nixram.level must be set explicitly -- there is no
+            eval-time auto-detection by design (Nix evaluation is pure
+            and static; it cannot read a target machine's live
+            /proc/meminfo). Run `nix run <flake>#detect-level` on the
+            target machine once, then paste the printed
+            `nixram.level = "...";` line into your
+            configuration.
+          '';
+        }
+        {
+          assertion = cfg.mode == "zswap" -> config.swapDevices != [ ];
+          message = ''
+            nixram.mode = "zswap" requires at least one real
+            swapDevices entry -- zswap is a compressed CACHE in front of
+            disk-backed swap, not a swap device itself. Without a backing
+            swap device, zswap.enabled=1 is a no-op.
+          '';
+        }
+        {
+          assertion =
+            (cfg.mode == "zram" && cfg.zram.recompressionTimer.enable)
+            -> (
+              cfg.zram.recompressionAlgorithmOverride != null || activeLevel.zram.recompressionAlgorithm != null
+            );
+          message = ''
+            nixram.zram.recompressionTimer.enable = true has no
+            effect at level "${activeLevelName}": its recompressionAlgorithm
+            is null (the 256M/512M/1G default -- primary-only compression,
+            no secondary idle-pass algorithm is ever registered on the
+            device), so the timer would arm a service that writes
+            "type=idle" to zram's recompress attribute with nothing for it
+            to do. Set zram.recompressionAlgorithmOverride (e.g.
+            "zstd(level=12)") alongside recompressionTimer.enable at this
+            level, or leave the timer off.
+          '';
+        }
+        {
+          assertion =
+            cfg.mode == "zram"
+            || (
+              cfg.zram.diskSizeOverride == null
+              && cfg.zram.priorityOverride == null
+              && cfg.zram.recompressionAlgorithmOverride == null
+              && cfg.zram.compressionAlgorithmOverride == null
+            );
+          message = ''
+            nixram.zram.* override option(s) are set but
+            nixram.mode is "${cfg.mode}", not "zram" -- these
+            options are silently inert outside zram mode (modules/zram.nix's
+            whole config block is gated on mode == "zram"). Either set
+            mode = "zram", or remove the zram.* override(s), so a leftover
+            override from a prior mode migration can't look active when it
+            isn't.
+          '';
+        }
+        {
+          # modules/oomd.nix builds `systemd.slices` as
+          # `listToAttrs (map sacrificialSliceEntry ...) // { "-" = ...; "user" = ...; }`
+          # -- a plain, shallow Nix `//`, not a module-system merge. A
+          # sacrificialSlices entry keyed "-"/"-.slice"/"user"/"user.slice"
+          # would be silently and completely discarded by that merge (the
+          # hardcoded literal on the right always wins the whole key), losing
+          # its MemoryHigh/MemoryMax containment with no build error at all.
+          assertion =
+            !(cfg.oomd.sacrificialSlices ? "-")
+            && !(cfg.oomd.sacrificialSlices ? "-.slice")
+            && !(cfg.oomd.sacrificialSlices ? "user")
+            && !(cfg.oomd.sacrificialSlices ? "user.slice");
+          message = ''
+            nixram.oomd.sacrificialSlices must not use the reserved
+            names "-" / "-.slice" or "user" / "user.slice" -- those are the
+            two slices this module itself already manages (the box-wide PSI
+            root and user slices). A sacrificialSlices entry with either name
+            would be silently discarded by an internal merge, losing its
+            MemoryHigh/MemoryMax containment with no error. Pick a different
+            slice name for whatever workload you're sacrificing.
+          '';
+        }
+        {
+          # Same shallow-`//` hazard as above, for `systemd.services` this
+          # time: modules/oomd.nix merges `oomd.units` entries with its own
+          # hardcoded `nixram-pressure-diagnostics` service literal. A unit
+          # named exactly that would have its whole protection config
+          # (memory ladder, oomScoreAdjust, restartSec) silently discarded.
+          assertion =
+            !(cfg.oomd.units ? "nixram-pressure-diagnostics")
+            && !(cfg.oomd.units ? "nixram-pressure-diagnostics.service");
+          message = ''
+            nixram.oomd.units must not use the reserved name
+            "nixram-pressure-diagnostics" (with or without the ".service"
+            suffix) -- that is this module's own internal PSI diagnostics
+            service name. A unit entry with that name would be silently
+            discarded by an internal merge, losing its protection config
+            with no error.
+          '';
+        }
+      ]
+      ++ map (o: {
         assertion = false;
         message = ''
           nixram.${o.option} is set to the literal absolute value
@@ -1088,67 +1115,71 @@ in
           instead of a bare number if an absolute-vs-percentage mix was
           never the intent.
         '';
-      })
-      oversizedZramOverrides
-    ++ lib.optional
-      (cfg.level != null
-        && cfg.hardware.totalMiB != null
-        && cfg.hardware.levelBudgetMaxPercent != null
-        && levelsData.levels.${cfg.level}.ramMiB
-          > cfg.hardware.totalMiB * cfg.hardware.levelBudgetMaxPercent / 100)
-      {
-        assertion = false;
-        message = ''
-          nixram.level = "${cfg.level}" budgets for
-          ${toString levelsData.levels.${cfg.level}.ramMiB} MiB, which is
-          more than ${toString cfg.hardware.levelBudgetMaxPercent}% of the
-          ${toString cfg.hardware.totalMiB} MiB this host actually has
-          (nixram.hardware.levelBudgetMaxPercent allows up to
-          ${toString (cfg.hardware.totalMiB * cfg.hardware.levelBudgetMaxPercent / 100)} MiB).
+      }) oversizedZramOverrides
+      ++
+        lib.optional
+          (
+            cfg.level != null
+            && cfg.hardware.totalMiB != null
+            && cfg.hardware.levelBudgetMaxPercent != null
+            &&
+              levelsData.levels.${cfg.level}.ramMiB
+              > cfg.hardware.totalMiB * cfg.hardware.levelBudgetMaxPercent / 100
+          )
+          {
+            assertion = false;
+            message = ''
+              nixram.level = "${cfg.level}" budgets for
+              ${toString levelsData.levels.${cfg.level}.ramMiB} MiB, which is
+              more than ${toString cfg.hardware.levelBudgetMaxPercent}% of the
+              ${toString cfg.hardware.totalMiB} MiB this host actually has
+              (nixram.hardware.levelBudgetMaxPercent allows up to
+              ${toString (cfg.hardware.totalMiB * cfg.hardware.levelBudgetMaxPercent / 100)} MiB).
 
-          Oversubscribing memory is not an error here and this assertion is
-          not trying to prevent it -- zram exists precisely to commit more
-          than is installed, because it compresses, so a level whose budgets
-          sit above physical RAM is a legitimate and often intended
-          configuration. What is not knowable by this module is HOW FAR is
-          too far: that depends on the workload's compressibility and on how
-          much of a stall the operator will accept, so the bound is theirs to
-          state and this only enforces the bound they stated.
+              Oversubscribing memory is not an error here and this assertion is
+              not trying to prevent it -- zram exists precisely to commit more
+              than is installed, because it compresses, so a level whose budgets
+              sit above physical RAM is a legitimate and often intended
+              configuration. What is not knowable by this module is HOW FAR is
+              too far: that depends on the workload's compressibility and on how
+              much of a stall the operator will accept, so the bound is theirs to
+              state and this only enforces the bound they stated.
 
-          Either raise `hardware.levelBudgetMaxPercent` if this ratio really
-          is intended on this host, drop it to `null` to stop checking
-          entirely, or fix whichever of `level` / `hardware.totalMiB` is
-          wrong about the hardware. A level far above the real total is most
-          often a host declaration copy-pasted from a bigger machine, where
-          `hardware.totalMiB` was corrected for the new box and `level` was
-          not.
+              Either raise `hardware.levelBudgetMaxPercent` if this ratio really
+              is intended on this host, drop it to `null` to stop checking
+              entirely, or fix whichever of `level` / `hardware.totalMiB` is
+              wrong about the hardware. A level far above the real total is most
+              often a host declaration copy-pasted from a bigger machine, where
+              `hardware.totalMiB` was corrected for the new box and `level` was
+              not.
 
-          Note this never fires in the other direction: a host recording its
-          real RAM while running a smaller level's tighter budget is a
-          deliberate safety margin, documented as legitimate, and is not
-          oversubscription at all.
-        '';
-      };
+              Note this never fires in the other direction: a host recording its
+              real RAM while running a smaller level's tighter budget is a
+              deliberate safety margin, documented as legitimate, and is not
+              oversubscription at all.
+            '';
+          };
 
-    # Read-only "hint" surface -- see each option's own doc comment above
-    # for why these exist (the mode="none" blind spot: a swap device that
-    # is real but managed by a different mechanism than this module's own
-    # rendering). Computed unconditionally from `activeLevel`/the constants
-    # above, independent of `mode` -- a caller decides for itself whether
-    # its own situation calls for reading them.
-    #
-    # These four are the complete set of numbers a mode="none" host with a
-    # real zram device needs from nixram: the three swap-behaviour sysctls
-    # modules/sysctls.nix would have rendered for it (overcommit_memory
-    # excepted -- it has no dire-tier value at all), plus the pool size.
-    nixram.swappinessHint = activeLevel.swappiness;
-    nixram.pageClusterHint = zramPageCluster;
-    # null on reluctant tiers -- "no opinion, leave the kernel default".
-    # Keyed on the same per-tier flag sysctls.nix used to scope its own
-    # rendering, so the dire/reluctant split is stated once and read twice
-    # rather than decided twice.
-    nixram.vfsCachePressureHint =
-      if activeLevel.swappinessReliefEnableByDefault then null else zramDireVfsCachePressure;
-    nixram.zram.legacyPercent = legacyZramPercentByLevel.${activeLevelName} or null;
-  });
+      # Read-only "hint" surface -- see each option's own doc comment above
+      # for why these exist (the mode="none" blind spot: a swap device that
+      # is real but managed by a different mechanism than this module's own
+      # rendering). Computed unconditionally from `activeLevel`/the constants
+      # above, independent of `mode` -- a caller decides for itself whether
+      # its own situation calls for reading them.
+      #
+      # These four are the complete set of numbers a mode="none" host with a
+      # real zram device needs from nixram: the three swap-behaviour sysctls
+      # modules/sysctls.nix would have rendered for it (overcommit_memory
+      # excepted -- it has no dire-tier value at all), plus the pool size.
+      nixram.swappinessHint = activeLevel.swappiness;
+      nixram.pageClusterHint = zramPageCluster;
+      # null on reluctant tiers -- "no opinion, leave the kernel default".
+      # Keyed on the same per-tier flag sysctls.nix used to scope its own
+      # rendering, so the dire/reluctant split is stated once and read twice
+      # rather than decided twice.
+      nixram.vfsCachePressureHint =
+        if activeLevel.swappinessReliefEnableByDefault then null else zramDireVfsCachePressure;
+      nixram.zram.legacyPercent = legacyZramPercentByLevel.${activeLevelName} or null;
+    }
+  );
 }

@@ -272,13 +272,20 @@ in
 pkgs.testers.nixosTest {
   name = "nixram-004-recompression-level-sweep";
 
-  nodes.machine = { config, pkgs, lib, ... }: {
-    virtualisation.memorySize = 2048;
-    virtualisation.cores = 4;
-    environment.systemPackages = [ pkgs.python3 ];
-    boot.kernelModules = [ "zram" ];
-    boot.extraModprobeConfig = "options zram num_devices=2";
-  };
+  nodes.machine =
+    {
+      config,
+      pkgs,
+      lib,
+      ...
+    }:
+    {
+      virtualisation.memorySize = 2048;
+      virtualisation.cores = 4;
+      environment.systemPackages = [ pkgs.python3 ];
+      boot.kernelModules = [ "zram" ];
+      boot.extraModprobeConfig = "options zram num_devices=2";
+    };
 
   testScript = ''
     machine.start()

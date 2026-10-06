@@ -22,7 +22,12 @@
 # this mechanism does not touch zram/zswap/sysctls and has nothing to say
 # about a RAM anchor; a host can use it standalone.
 
-{ lib, config, pkgs, ... }:
+{
+  lib,
+  config,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.nixram.leanActivation;
