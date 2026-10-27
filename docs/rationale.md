@@ -1147,6 +1147,79 @@ tiers' whole design already leans the other way.
 128G-class server's real live value, explicitly flagged above as weak, not
 confirming, evidence for the specific number.
 
+## [20] Transparent hugepages: three tiers, every switch explicit
+
+**What.** `levels.nix` `thpTiers` sets, per level, the top-level
+`/sys/kernel/mm/transparent_hugepage/{enabled,defrag,shmem_enabled,shrink_underused}`
+and, on 4 KiB-granule kernels, every per-size
+`hugepages-<size>/{enabled,shmem_enabled}` switch. Nothing is left to
+`inherit` or to the kernel's build default, because the build default is not
+one value across the fleet: the CachyOS kernel builds with `always`, the
+stock kernel with `madvise`, and a host without a declaration shows whatever
+was last written by hand.
+
+**Why it exists (measured, 2026-10-27).** corbet-server (128G level, CachyOS
+kernel, build default `always`) ran with zero free order-9 blocks, 86%
+compaction failures, and constant reclaim/compaction churn, swapping into
+zram with 60 GB free. With `always`, every anonymous fault in a large enough
+VMA tries for a 2M folio and, failing, enters reclaim/compaction.
+
+**Tier boundaries — directed.** The operator: "the tiny class and then the big
+boys above 4, then above 8". tiny = 256M-2G, mid = 4G/6G, big = 8G-128G.
+
+**tiny: everything `never` — directed.** On 256M-2G a 2M folio is a large
+fraction of RAM, internal bloat is unaffordable, and kcompactd's CPU is taken
+from the fractional-vCPU class. `shrink_underused` is set to its kernel
+default 1, inert while THP is off.
+
+**2M `madvise`, and the top-level `enabled` `madvise` — sourced.** The stock
+(nixpkgs generic) kernel's build default, `TRANSPARENT_HUGEPAGE_MADVISE`, and
+PostgreSQL's guidance:
+only regions that ask with `madvise(MADV_HUGEPAGE)` (JVMs, databases, QEMU)
+get PMD folios. The top-level value equals the 2M one so the
+`transparent_hugepage=` boot value and every reader of the old single knob
+agree.
+
+**mTHP cut-offs — extrapolated** (mid: 16K-64K `always`, 128K-1M `never`;
+big: 16K-256K `always`, 512K/1M `never`). On x86 only 4K/2M/1G are TLB page
+sizes; the gain of a 16K-256K anonymous folio is fewer faults, shorter LRU
+lists and cheaper reclaim, plus AMD's coalescing of small aligned groups, not
+a larger TLB entry. Larger orders fail first under fragmentation and wake
+kcompactd, which is the churn above; and internal bloat grows with folio
+size. The cut-off therefore stays at the small orders, one step higher where
+RAM is plentiful. Not measured; a benchmark that shows otherwise moves it.
+
+**defrag `defer+madvise` — directed.** Direct compaction only for regions that
+asked for it; everyone else defers to kcompactd instead of stalling in the
+fault path.
+
+**shmem `advise` — directed;** 2M shmem `advise` with it, and the mTHP shmem
+sizes (8K-1M) `never` — extrapolated: file-backed THP is opt-in, and only the
+PMD size gets it, for the same fragmentation reason as above.
+
+**`shrink_underused=1` — directed** wherever THP is enabled: the kernel splits
+underused THPs under memory pressure instead of keeping their zero-filled
+tails resident.
+
+**Architecture.** x86_64 uses the table as written. aarch64 with 4 KiB pages
+uses the same table (64K is the contpte sweet spot, inside the `always`
+range of both enabled tiers). Kernels with 16K/64K base pages (Apple Silicon
+under Asahi, some aarch64 servers) have different size directories (orders
+of their own base page); nixram sets only the top-level switches there and
+leaves the size directories as the kernel has them rather than inventing a
+policy. The run-time path writes only sysfs paths that exist, so a kernel
+without per-size mTHP (before 6.8) still gets the top-level policy.
+
+**Boot and run time.** NixOS: `transparent_hugepage=`, `thp_anon=` (6.13+),
+`transparent_hugepage_shmem=` and `thp_shmem=` (6.14+), one `thp_anon=`/
+`thp_shmem=` per policy (each occurrence continues from the previous one; no
+`;`, which a GRUB script would split), effective at the next natural boot;
+`nixram-thp.service` (sysinit) writes and reads back the same values on every
+boot and every activation that changes them. system-manager: the service only,
+ordered after `systemd-tmpfiles-setup.service` so a distro tmpfiles THP rule
+(CachyOS's `cachyos-settings`) is overridden. nixram refuses any other THP
+kernel parameter on a NixOS host: it is the sole owner.
+
 ## Zswap profile
 
 nixram's `mode = "zswap"` path is a distinct profile from the zram path

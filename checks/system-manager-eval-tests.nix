@@ -174,6 +174,50 @@ let
     };
   };
 
+  # --- transparent hugepages (rationale.md [20]): run-time path only -------
+  levelsData = import ../levels.nix;
+  thpSysfs = "/sys/kernel/mm/transparent_hugepage";
+  thpChecks =
+    lib.concatMap (
+      name:
+      let
+        lvl = levelsData.levels.${name};
+        cfg = evalFor { nixram.level = name; };
+        r = cfg.nixram.thp.rendered;
+        writeOf = path: map (w: w.value) (builtins.filter (w: w.path == path) r.writes);
+        unit = cfg.systemd.services.nixram-thp or null;
+      in
+      [
+        (check "thp/${name}/writes-match-level" (
+          builtins.length r.writes == 21
+          && writeOf "${thpSysfs}/enabled" == [ lvl.thp.enabled ]
+          && writeOf "${thpSysfs}/defrag" == [ lvl.thp.defrag ]
+          && writeOf "${thpSysfs}/shmem_enabled" == [ lvl.thp.shmemEnabled ]
+          && writeOf "${thpSysfs}/shrink_underused" == [ (toString lvl.thp.shrinkUnderused) ]
+          && lib.all (k: writeOf "${thpSysfs}/hugepages-${k}/enabled" == [ lvl.thp.anon.${k} ]) (
+            builtins.attrNames lvl.thp.anon
+          )
+          && lib.all (k: writeOf "${thpSysfs}/hugepages-${k}/shmem_enabled" == [ lvl.thp.shmem.${k} ]) (
+            builtins.attrNames lvl.thp.shmem
+          )
+        ) "writes: ${builtins.toJSON r.writes}")
+        (check "thp/${name}/unit" (
+          unit != null
+          && lib.elem "multi-user.target" unit.wantedBy
+          && lib.elem "systemd-tmpfiles-setup.service" unit.after
+          && lib.hasInfix "nixram-thp-apply" (toString unit.serviceConfig.ExecStart)
+        ) "nixram-thp.service missing")
+      ]
+    ) levelsData.levelNames
+    ++ [
+      (check "thp/disabled-renders-no-unit" (
+        !((evalFor {
+          nixram.level = "24G";
+          nixram.thp.enable = false;
+        }).systemd.services ? nixram-thp)
+      ) "thp.enable = false still rendered nixram-thp.service")
+    ];
+
   results = [
     # --- user-memory package and daemon policy ------------------------------
     (check "sm-user-memory/publishes-arch-packages" (
@@ -617,7 +661,8 @@ let
       )
       "slices: ${builtins.toJSON (builtins.attrNames cfg-oomd-disabled-with-sacrificial-slice.systemd.slices)}"
     )
-  ];
+  ]
+  ++ thpChecks;
 
   failed = builtins.filter (r: !r.ok) results;
 

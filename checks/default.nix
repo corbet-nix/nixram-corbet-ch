@@ -322,6 +322,202 @@ let
     )
   ) levelsData.levelNames;
 
+  # --- transparent hugepages (rationale.md [20]) ------------------------------
+  # Every tier declares every switch, with no `inherit` and only values the
+  # sysfs files accept; the tier boundaries are the directed ones; and every
+  # level's rendered host config (kernel parameters, sysfs writes, the
+  # nixram-thp unit) carries exactly that level's values.
+  thpLib = import ../lib/thp.nix { inherit lib; };
+  thpAnonPolicies = [
+    "always"
+    "madvise"
+    "never"
+  ];
+  thpShmemSizePolicies = [
+    "always"
+    "within_size"
+    "advise"
+    "never"
+  ];
+  thpExpectedTier =
+    name:
+    if
+      lib.elem name [
+        "256M"
+        "512M"
+        "1G"
+        "2G"
+      ]
+    then
+      "tiny"
+    else if
+      lib.elem name [
+        "4G"
+        "6G"
+      ]
+    then
+      "mid"
+    else
+      "big";
+  thpTierChecks = lib.concatMap (
+    t:
+    let
+      tier = levelsData.thpTiers.${t};
+      values = [
+        tier.enabled
+        tier.defrag
+        tier.shmemEnabled
+      ]
+      ++ builtins.attrValues tier.anon
+      ++ builtins.attrValues tier.shmem;
+    in
+    [
+      (check "thp/${t}/declares-every-switch" (
+        lib.sort lib.lessThan (builtins.attrNames tier) == lib.sort lib.lessThan (thpLib.topLevelSwitches ++ [ "tier" "anon" "shmem" ])
+        && lib.sort lib.lessThan (builtins.attrNames tier.anon) == lib.sort lib.lessThan thpLib.anonSizes
+        && lib.sort lib.lessThan (builtins.attrNames tier.shmem) == lib.sort lib.lessThan thpLib.shmemSizes
+        && builtins.length thpLib.anonSizes == 8
+        && builtins.length thpLib.shmemSizes == 9
+      ) "switches: ${builtins.toJSON (builtins.attrNames tier)}")
+      (check "thp/${t}/no-inherit" (!(lib.elem "inherit" values)) "a switch is left to `inherit`")
+      (check "thp/${t}/valid-values" (
+        lib.elem tier.enabled thpAnonPolicies
+        && lib.elem tier.defrag [
+          "always"
+          "defer"
+          "defer+madvise"
+          "madvise"
+          "never"
+        ]
+        && lib.elem tier.shmemEnabled [
+          "always"
+          "within_size"
+          "advise"
+          "never"
+        ]
+        && lib.elem tier.shrinkUnderused [
+          0
+          1
+        ]
+        && lib.all (v: lib.elem v thpAnonPolicies) (builtins.attrValues tier.anon)
+        && lib.all (v: lib.elem v thpShmemSizePolicies) (builtins.attrValues tier.shmem)
+      ) "a value the sysfs file would refuse")
+      (check "thp/${t}/pmd-size-matches-top-level" (tier.anon."2048kB" == tier.enabled)
+        "2048kB and the top-level enabled disagree"
+      )
+    ]
+  ) (builtins.attrNames levelsData.thpTiers);
+
+  thpLevelChecks = lib.concatMap (
+    name:
+    let
+      lvl = levelsData.levels.${name};
+      cfg = cfg-by-level.${name};
+      r = cfg.nixram.thp.rendered;
+      writeOf = path: map (w: w.value) (builtins.filter (w: w.path == path) r.writes);
+      anonParam =
+        k:
+        builtins.filter (
+          p: lib.hasPrefix "thp_anon=" p && lib.elem (lib.removeSuffix "kB" k + "K") (lib.splitString "," (builtins.head (lib.splitString ":" (lib.removePrefix "thp_anon=" p))))
+        ) cfg.boot.kernelParams;
+      unit = cfg.systemd.services.nixram-thp or null;
+    in
+    [
+      (check "thp-level/${name}/tier" (lvl.thp.tier == thpExpectedTier name)
+        "got: ${lvl.thp.tier}, expected: ${thpExpectedTier name}"
+      )
+      (check "thp-level/${name}/kernel-params" (
+        lib.elem "transparent_hugepage=${lvl.thp.enabled}" cfg.boot.kernelParams
+        && lib.elem "transparent_hugepage_shmem=${lvl.thp.shmemEnabled}" cfg.boot.kernelParams
+        && lib.all (
+          k: anonParam k != [ ] && lib.hasSuffix ":${lvl.thp.anon.${k}}" (builtins.head (anonParam k))
+        ) thpLib.anonSizes
+      ) "got: ${toString cfg.boot.kernelParams}")
+      (check "thp-level/${name}/sysfs-writes" (
+        builtins.length r.writes == 21
+        && writeOf "${thpLib.sysfs}/enabled" == [ lvl.thp.enabled ]
+        && writeOf "${thpLib.sysfs}/defrag" == [ lvl.thp.defrag ]
+        && writeOf "${thpLib.sysfs}/shmem_enabled" == [ lvl.thp.shmemEnabled ]
+        && writeOf "${thpLib.sysfs}/shrink_underused" == [ (toString lvl.thp.shrinkUnderused) ]
+        && lib.all (k: writeOf "${thpLib.sysfs}/hugepages-${k}/enabled" == [ lvl.thp.anon.${k} ]) thpLib.anonSizes
+        && lib.all (
+          k: writeOf "${thpLib.sysfs}/hugepages-${k}/shmem_enabled" == [ lvl.thp.shmem.${k} ]
+        ) thpLib.shmemSizes
+      ) "writes: ${builtins.toJSON r.writes}")
+      (check "thp-level/${name}/unit" (
+        unit != null
+        && lib.elem "sysinit.target" unit.wantedBy
+        && lib.hasInfix "nixram-thp-apply" (toString unit.serviceConfig.ExecStart)
+      ) "nixram-thp.service missing or not wanted by sysinit.target")
+    ]
+  ) levelsData.levelNames;
+
+  cfg-thp-off = evalFor {
+    nixram.level = "8G";
+    nixram.thp.enable = false;
+  };
+  cfg-thp-asahi = evalFor {
+    nixram.level = "16G";
+    nixram.hardware.arch = "aarch64";
+    nixram.hardware.basePageKiB = 16;
+  };
+  cfg-thp-aarch64-4k = evalFor {
+    nixram.level = "16G";
+    nixram.hardware.arch = "aarch64";
+  };
+  thpIsParam = p: lib.hasPrefix "transparent_hugepage" p || lib.hasPrefix "thp_" p;
+
+  thpChecks = thpTierChecks ++ thpLevelChecks ++ [
+    (check "thp/8G-exact-kernel-params" (
+      lib.filter thpIsParam cfg-by-level."8G".boot.kernelParams == [
+        "transparent_hugepage=madvise"
+        "thp_anon=16K,32K,64K,128K,256K:always"
+        "thp_anon=512K,1024K:never"
+        "thp_anon=2048K:madvise"
+        "transparent_hugepage_shmem=advise"
+        "thp_shmem=8K,16K,32K,64K,128K,256K,512K,1024K:never"
+        "thp_shmem=2048K:advise"
+      ]
+    ) "got: ${toString cfg-by-level."8G".boot.kernelParams}")
+    (check "thp/4G-exact-anon-params" (
+      lib.filter (lib.hasPrefix "thp_anon=") cfg-by-level."4G".boot.kernelParams == [
+        "thp_anon=16K,32K,64K:always"
+        "thp_anon=128K,256K,512K,1024K:never"
+        "thp_anon=2048K:madvise"
+      ]
+    ) "got: ${toString cfg-by-level."4G".boot.kernelParams}")
+    (check "thp/1G-everything-never" (
+      lib.filter thpIsParam cfg-by-level."1G".boot.kernelParams == [
+        "transparent_hugepage=never"
+        "thp_anon=16K,32K,64K,128K,256K,512K,1024K,2048K:never"
+        "transparent_hugepage_shmem=never"
+        "thp_shmem=8K,16K,32K,64K,128K,256K,512K,1024K,2048K:never"
+      ]
+    ) "got: ${toString cfg-by-level."1G".boot.kernelParams}")
+    (check "thp/disabled-renders-nothing" (
+      lib.filter thpIsParam cfg-thp-off.boot.kernelParams == [ ]
+      && !(cfg-thp-off.systemd.services ? nixram-thp)
+    ) "thp.enable = false still rendered THP")
+    (check "thp/sole-owner-refuses-a-foreign-param" (evalFailsBuild {
+      nixram.level = "8G";
+      boot.kernelParams = [ "transparent_hugepage=always" ];
+    }) "a second THP declaration was accepted")
+    (check "thp/x86_64-refuses-16k-pages" (evalFailsBuild {
+      nixram.level = "8G";
+      nixram.hardware.basePageKiB = 16;
+    }) "x86_64 with 16 KiB pages was accepted")
+    (check "thp/aarch64-4k-same-table" (
+      cfg-thp-aarch64-4k.nixram.thp.rendered.writes == cfg-by-level."16G".nixram.thp.rendered.writes
+    ) "aarch64 with 4 KiB pages must use the same table as x86_64")
+    (check "thp/non-4k-top-level-only" (
+      builtins.length cfg-thp-asahi.nixram.thp.rendered.writes == 4
+      && lib.filter thpIsParam cfg-thp-asahi.boot.kernelParams == [
+        "transparent_hugepage=madvise"
+        "transparent_hugepage_shmem=advise"
+      ]
+    ) "a 16 KiB-page kernel got per-size switches: ${toString cfg-thp-asahi.boot.kernelParams}")
+  ];
+
   results = [
     # --- level-4G-defaults ------------------------------------------------
     (check "level-4G-defaults/zram-generator-actually-enabled"
@@ -1270,7 +1466,8 @@ let
       "both stated units (a, b) must appear in the rendered loop, in the stated order"
     )
   ]
-  ++ levelMatrixChecks;
+  ++ levelMatrixChecks
+  ++ thpChecks;
 
   failed = builtins.filter (r: !r.ok) results;
 

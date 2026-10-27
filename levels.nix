@@ -46,7 +46,137 @@
 # promise of a separate physical budget): up to 1 GiB on the small end,
 # and 96 GiB on a 128 GiB-class host.
 
+let
+  # TRANSPARENT HUGEPAGES -- rationale.md [20], table in docs/levels.md.
+  #
+  # Three tiers, every switch explicit (no `inherit`, nothing left at the
+  # kernel's build default). Keys of `anon`/`shmem` are the sysfs size
+  # directories `/sys/kernel/mm/transparent_hugepage/hugepages-<size>/` of a
+  # 4 KiB-granule kernel (x86_64, and aarch64 with 4K pages); `thpGranules`
+  # below says which of them exist per base page size.
+  #
+  # Tags (one per field group; per-value reasons in rationale.md [20]):
+  #   tier boundaries (tiny 256M-2G, mid 4G-6G, big 8G-128G)  directed
+  #   2048kB `madvise`, top-level `enabled` `madvise`           sourced (stock kernel
+  #                                                             default; PostgreSQL guidance)
+  #   mTHP size cut-offs (mid <=64K, big <=256K `always`)       extrapolated
+  #   `never` everywhere on the tiny tier                       directed
+  #   defrag `defer+madvise`, shmem `advise`                    directed
+  #   shrinkUnderused 1                                         directed (wherever THP is
+  #                                                             on); sourced kernel default,
+  #                                                             inert, on the tiny tier
+  #   the 8kB shmem order and 16kB-1024kB shmem `never`         extrapolated (only the
+  #                                                             PMD size gets file THP)
+  thpTiers = {
+    tiny = {
+      tier = "tiny";
+      enabled = "never";
+      defrag = "never";
+      shmemEnabled = "never";
+      shrinkUnderused = 1;
+      anon = {
+        "16kB" = "never";
+        "32kB" = "never";
+        "64kB" = "never";
+        "128kB" = "never";
+        "256kB" = "never";
+        "512kB" = "never";
+        "1024kB" = "never";
+        "2048kB" = "never";
+      };
+      shmem = {
+        "8kB" = "never";
+        "16kB" = "never";
+        "32kB" = "never";
+        "64kB" = "never";
+        "128kB" = "never";
+        "256kB" = "never";
+        "512kB" = "never";
+        "1024kB" = "never";
+        "2048kB" = "never";
+      };
+    };
+
+    mid = {
+      tier = "mid";
+      enabled = "madvise";
+      defrag = "defer+madvise";
+      shmemEnabled = "advise";
+      shrinkUnderused = 1;
+      anon = {
+        "16kB" = "always";
+        "32kB" = "always";
+        "64kB" = "always";
+        "128kB" = "never";
+        "256kB" = "never";
+        "512kB" = "never";
+        "1024kB" = "never";
+        "2048kB" = "madvise";
+      };
+      shmem = {
+        "8kB" = "never";
+        "16kB" = "never";
+        "32kB" = "never";
+        "64kB" = "never";
+        "128kB" = "never";
+        "256kB" = "never";
+        "512kB" = "never";
+        "1024kB" = "never";
+        "2048kB" = "advise";
+      };
+    };
+
+    big = {
+      tier = "big";
+      enabled = "madvise";
+      defrag = "defer+madvise";
+      shmemEnabled = "advise";
+      shrinkUnderused = 1;
+      anon = {
+        "16kB" = "always";
+        "32kB" = "always";
+        "64kB" = "always";
+        "128kB" = "always";
+        "256kB" = "always";
+        "512kB" = "never";
+        "1024kB" = "never";
+        "2048kB" = "madvise";
+      };
+      shmem = {
+        "8kB" = "never";
+        "16kB" = "never";
+        "32kB" = "never";
+        "64kB" = "never";
+        "128kB" = "never";
+        "256kB" = "never";
+        "512kB" = "never";
+        "1024kB" = "never";
+        "2048kB" = "advise";
+      };
+    };
+  };
+in
 {
+  inherit thpTiers;
+
+  # Which per-size THP directories a base page size has. Only the 4 KiB
+  # granule (x86_64; aarch64 with 4K pages, where 64K is the contpte size)
+  # gets per-size switches; 16K/64K-granule kernels (Apple Silicon/Asahi,
+  # some aarch64 servers) get the top-level switches only, because their
+  # size directories are different orders and nixram does not invent a
+  # policy for them. rationale.md [20].
+  thpGranules = {
+    "4" = {
+      perSize = true;
+    };
+    "16" = {
+      perSize = false;
+    };
+    "64" = {
+      perSize = false;
+    };
+  };
+
   levelNames = [
     "256M"
     "512M"
@@ -67,6 +197,7 @@
   levels = {
     "256M" = {
       ramMiB = 256;
+      thp = thpTiers.tiny; # tier boundary directed -- rationale.md [20]
 
       zram = {
         diskSizeExpr = "ram";
@@ -121,6 +252,7 @@
 
     "512M" = {
       ramMiB = 512;
+      thp = thpTiers.tiny; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram"; # extrapolated -- [1], full-RAM logical capacity
         compressionAlgorithm = "zstd(level=3)"; # directed, the operator: "everything up to a GB goes to zstd primary and done" -- [9]
@@ -144,6 +276,7 @@
 
     "1G" = {
       ramMiB = 1024;
+      thp = thpTiers.tiny; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram"; # extrapolated -- [1], full-RAM logical capacity
         compressionAlgorithm = "zstd(level=3)"; # directed -- [9], the operator: "we go for zstd directly"
@@ -172,6 +305,7 @@
 
     "2G" = {
       ramMiB = 2048;
+      thp = thpTiers.tiny; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4";
@@ -256,6 +390,7 @@
 
     "4G" = {
       ramMiB = 4096;
+      thp = thpTiers.mid; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -278,6 +413,7 @@
 
     "6G" = {
       ramMiB = 6144;
+      thp = thpTiers.mid; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -300,6 +436,7 @@
 
     "8G" = {
       ramMiB = 8192;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -322,6 +459,7 @@
 
     "10G" = {
       ramMiB = 10240;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -346,6 +484,7 @@
 
     "12G" = {
       ramMiB = 12288;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -368,6 +507,7 @@
 
     "16G" = {
       ramMiB = 16384;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -390,6 +530,7 @@
 
     "24G" = {
       ramMiB = 24576;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -412,6 +553,7 @@
 
     "32G" = {
       ramMiB = 32768;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], logical capacity
         compressionAlgorithm = "lz4"; # extrapolated, own-measured -- [9]
@@ -434,6 +576,7 @@
 
     "64G" = {
       ramMiB = 65536;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100";
         # extrapolated -- [1], logical capacity; 48 GiB at this tier.
@@ -461,6 +604,7 @@
 
     "128G" = {
       ramMiB = 131072;
+      thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], 96 GiB here, the operator's own directed correction (was 64 GiB)
         compressionAlgorithm = "lz4"; # directed, the operator: "we should use lz4 and then zstd" -- [9]

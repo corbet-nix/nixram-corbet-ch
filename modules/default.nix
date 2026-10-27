@@ -48,6 +48,7 @@ in
     ./oomd.nix
     ./sysctls.nix
     ./lean-activation.nix
+    ./thp.nix
   ];
 
   options.nixram = {

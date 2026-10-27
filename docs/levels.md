@@ -209,6 +209,28 @@ zram at this scale is not survival — it's a parking lot for cold pages
 that would otherwise squat on hot RAM for months of uptime. Everything
 else as 64G.
 
+## Transparent hugepages
+
+Three tiers, read from `thpTiers` in `levels.nix`; every switch is set
+explicitly at every level (no `inherit`, nothing left at the kernel's build
+default). Applied at boot through kernel parameters (NixOS) and at run time,
+without a reboot, by `nixram-thp.service` (NixOS and system-manager). See
+[rationale.md \[20\]](rationale.md#20-transparent-hugepages-three-tiers-every-switch-explicit).
+
+| Tier ◆ | Levels | `enabled` / 2M | 16K 32K 64K | 128K 256K | 512K 1M | `defrag` | `shmem_enabled` / 2M shmem | mTHP shmem (8K-1M) | `shrink_underused` |
+|---|---|---|---|---|---|---|---|---|---|
+| tiny | 256M, 512M, 1G, 2G | `never` ◆ | `never` ◆ | `never` ◆ | `never` ◆ | `never` ◆ | `never` ◆ | `never` ◆ | 1 ● (inert) |
+| mid | 4G, 6G | `madvise` ● | `always` ◐ | `never` ◐ | `never` ◐ | `defer+madvise` ◆ | `advise` ◆ | `never` ◐ | 1 ◆ |
+| big | 8G – 128G | `madvise` ● | `always` ◐ | `always` ◐ | `never` ◐ | `defer+madvise` ◆ | `advise` ◆ | `never` ◐ | 1 ◆ |
+
+The tier boundaries are directed; the 2M `madvise` is the stock kernel
+default and PostgreSQL's guidance; the per-size cut-offs are this project's
+extrapolation. The size columns apply to 4 KiB-granule kernels (x86_64, and
+aarch64 with 4K pages, where 64K is the contpte size). A 16K/64K-granule
+kernel (Apple Silicon/Asahi) gets only the top-level switches (`enabled`,
+`defrag`, `shmem_enabled`, `shrink_underused`); its own size directories are
+left as the kernel has them.
+
 ## Constants shared by every level
 
 These don't vary by RAM size — they're properties of the swap medium (zram)

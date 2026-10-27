@@ -72,6 +72,7 @@ in
     ./sysctls.nix
     ./oomd.nix
     ./zswap-boot-params-check.nix
+    ./thp.nix
     ./user-memory.nix
   ];
 
