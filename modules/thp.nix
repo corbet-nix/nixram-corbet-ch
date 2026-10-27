@@ -36,6 +36,7 @@ let
   rendered = thpLib.render {
     tier = activeLevel.thp;
     inherit (cfg.hardware) arch basePageKiB;
+    kernelVersion = config.boot.kernelPackages.kernel.version;
   };
 
   isThpParam =

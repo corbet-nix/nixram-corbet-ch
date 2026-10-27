@@ -20,8 +20,8 @@
 # Each thp_anon=/thp_shmem= handler starts from the values the previous
 # occurrence left, so one occurrence per policy is rendered instead of one
 # `;`-separated string (a `;` is a command separator in a GRUB script).
-# An older kernel ignores an unknown parameter with a log line; the run-time
-# path still sets everything there. defrag and shrink_underused have no
+# A parameter the booted kernel predates is not rendered when the kernel
+# version is known (NixOS); the run-time path still sets everything there. defrag and shrink_underused have no
 # boot parameter and are run-time only.
 { lib }:
 
@@ -69,10 +69,15 @@ rec {
       tier,
       arch,
       basePageKiB,
+      # The booted kernel's version where the backend knows it (NixOS); a
+      # parameter the kernel predates is not rendered (it would be handed to
+      # init as an unknown argument). null renders every parameter.
+      kernelVersion ? null,
     }:
     let
       granule = levelsData.thpGranules.${toString basePageKiB};
       perSize = granule.perSize;
+      atLeast = v: kernelVersion == null || lib.versionAtLeast kernelVersion v;
     in
     {
       inherit perSize;
@@ -81,9 +86,9 @@ rec {
       kernelParams = [
         "transparent_hugepage=${tier.enabled}"
       ]
-      ++ lib.optionals perSize (perSizeParams "thp_anon" tier.anon)
-      ++ [ "transparent_hugepage_shmem=${tier.shmemEnabled}" ]
-      ++ lib.optionals perSize (perSizeParams "thp_shmem" tier.shmem);
+      ++ lib.optionals (perSize && atLeast "6.13") (perSizeParams "thp_anon" tier.anon)
+      ++ lib.optionals (atLeast "6.14") [ "transparent_hugepage_shmem=${tier.shmemEnabled}" ]
+      ++ lib.optionals (perSize && atLeast "6.14") (perSizeParams "thp_shmem" tier.shmem);
 
       writes = [
         {

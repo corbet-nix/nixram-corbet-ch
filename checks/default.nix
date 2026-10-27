@@ -461,6 +461,10 @@ let
     nixram.hardware.arch = "aarch64";
     nixram.hardware.basePageKiB = 16;
   };
+  cfg-thp-6-12 = evalFor {
+    nixram.level = "1G";
+    boot.kernelPackages = pkgs.linuxPackages_6_12;
+  };
   cfg-thp-aarch64-4k = evalFor {
     nixram.level = "16G";
     nixram.hardware.arch = "aarch64";
@@ -494,6 +498,9 @@ let
         "thp_shmem=8K,16K,32K,64K,128K,256K,512K,1024K,2048K:never"
       ]
     ) "got: ${toString cfg-by-level."1G".boot.kernelParams}")
+    (check "thp/6.12-kernel-gets-only-what-it-parses" (
+      lib.filter thpIsParam cfg-thp-6-12.boot.kernelParams == [ "transparent_hugepage=never" ]
+    ) "got: ${toString cfg-thp-6-12.boot.kernelParams}")
     (check "thp/disabled-renders-nothing" (
       lib.filter thpIsParam cfg-thp-off.boot.kernelParams == [ ]
       && !(cfg-thp-off.systemd.services ? nixram-thp)
