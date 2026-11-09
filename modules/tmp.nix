@@ -149,15 +149,29 @@ in
     (mkIf cfg.tmp.disk.enable {
       boot.tmp.useTmpfs = false;
 
-      # `nofail`: /tmp is disposable. A missing or unmountable dataset must
-      # not turn a normal boot into an emergency shell; local-fs.target stays
-      # green and /tmp remains the (disk-backed) directory on `/`. Services
-      # that require the mount still fail loudly on their own.
-      fileSystems = mkIf (cfg.tmp.disk.zfsDataset != null) {
-        "/tmp" = {
-          device = cfg.tmp.disk.zfsDataset;
-          fsType = "zfs";
-          options = [ "nofail" ];
+      # A real mount unit, not a `fileSystems`/fstab entry. Two reasons:
+      #   * switch-to-configuration only stops/restarts systemd units. A new
+      #     fstab entry is mounted at boot but NOT started by an activation,
+      #     so turning tmpfs off would leave /tmp as an empty directory on /
+      #     until the next reboot -- and hide the dataset that was just
+      #     prepared. A unit changes state at activation.
+      #   * the system-manager backend renders the identical unit, so one
+      #     shape describes both planes.
+      # `After=zfs-mount.service`: the dataset only exists once the pool is
+      # imported. On corbet-server the pool is imported in the initrd, so the
+      # unit is ready before local-fs; on a host whose ZFS pool is not the
+      # root, zfs-mount.service is the ordering point (it is Before
+      # local-fs.target on NixOS). Wants, not Requires: a host whose ZFS
+      # tooling is not driven by that service must still be able to mount a
+      # dataset that is already available.
+      systemd.mounts = lib.optional (cfg.tmp.disk.zfsDataset != null) {
+        where = "/tmp";
+        what = cfg.tmp.disk.zfsDataset;
+        type = "zfs";
+        wantedBy = [ "local-fs.target" ];
+        unitConfig = {
+          Wants = "zfs-mount.service";
+          After = "zfs-mount.service";
         };
       };
     })

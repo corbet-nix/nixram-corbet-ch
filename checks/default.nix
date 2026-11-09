@@ -1545,14 +1545,20 @@ let
       "useTmpfs=${builtins.toJSON cfg-tmp-disk-root.boot.tmp.useTmpfs} fileSystems=/tmp=${builtins.toJSON (cfg-tmp-disk-root.fileSystems."/tmp" or null)}"
     )
 
-    (check "tmp/disk-dataset-mounts-zfs"
+    (check "tmp/disk-dataset-mount-unit"
       (
+        let
+          m = lib.findFirst (x: x.where == "/tmp") null cfg-tmp-disk-dataset.systemd.mounts;
+        in
         cfg-tmp-disk-dataset.boot.tmp.useTmpfs == false
-        && cfg-tmp-disk-dataset.fileSystems."/tmp".device == "solid/system/tmp"
-        && cfg-tmp-disk-dataset.fileSystems."/tmp".fsType == "zfs"
-        && lib.elem "nofail" cfg-tmp-disk-dataset.fileSystems."/tmp".options
+        && m != null
+        && m.what == "solid/system/tmp"
+        && m.type == "zfs"
+        && lib.elem "local-fs.target" m.wantedBy
+        && m.unitConfig.After == "zfs-mount.service"
+        && !(cfg-tmp-disk-dataset.fileSystems ? "/tmp")
       )
-      "fileSystems=/tmp=${builtins.toJSON cfg-tmp-disk-dataset.fileSystems."/tmp"}"
+      "mounts: ${builtins.toJSON cfg-tmp-disk-dataset.systemd.mounts}"
     )
   ]
   ++ levelMatrixChecks
