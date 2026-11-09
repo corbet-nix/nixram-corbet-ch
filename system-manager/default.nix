@@ -74,6 +74,7 @@ in
     ./zswap-boot-params-check.nix
     ./thp.nix
     ./user-memory.nix
+    ./tmp.nix
   ];
 
   options.nixram = {

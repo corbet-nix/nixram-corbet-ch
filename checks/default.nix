@@ -230,6 +230,32 @@ let
     systemd.services."nixram-test-force".serviceConfig.RestartSec = "1";
   };
 
+  # --- tmp -----------------------------------------------------------------
+  # /tmp is a memory decision: tmpfs pages are only swappable, while a
+  # disk-backed /tmp is plain page cache. The age rules are the safety net
+  # for either backing and must be independent of the mount owner.
+  cfg-tmp-default = evalFor { nixram.level = "4G"; };
+  cfg-tmp-disk-root = evalFor {
+    nixram.level = "4G";
+    nixram.tmp.disk.enable = true;
+  };
+  cfg-tmp-disk-dataset = evalFor {
+    nixram.level = "4G";
+    nixram.tmp.disk = {
+      enable = true;
+      zfsDataset = "solid/system/tmp";
+    };
+  };
+  cfg-tmp-cleanup-off = evalFor {
+    nixram.level = "4G";
+    nixram.tmp.cleanup.enable = false;
+  };
+  cfg-tmp-custom-ages = evalFor {
+    nixram.level = "4G";
+    nixram.tmp.cleanup.tmpAge = "2d";
+    nixram.tmp.cleanup.varTmpAge = "7d";
+  };
+
   # --- level-matrix ---------------------------------------------------------
   # Every one of the 14 levels, evaluated once (mode = zram, the default) and cross-checked
   # against levels.nix's own raw table -- a copy-paste slip in any one tier (a wrong compression
@@ -1471,6 +1497,62 @@ let
     (check "lean-activation/multiple-units-independent"
       (lib.hasInfix "for tenant in a.service b.service; do" cfg-lean-settle.system.activationScripts.nixramLeanActivation.text)
       "both stated units (a, b) must appear in the rendered loop, in the stated order"
+    )
+
+    # --- tmp ---------------------------------------------------------------
+    (check "tmp/default-cleanup-rules"
+      (
+        lib.elem "q /tmp 1777 root root 10d" cfg-tmp-default.systemd.tmpfiles.rules
+        && lib.elem "q /var/tmp 1777 root root 30d" cfg-tmp-default.systemd.tmpfiles.rules
+      )
+      "rules: ${builtins.toJSON cfg-tmp-default.systemd.tmpfiles.rules}"
+    )
+
+    (check "tmp/display-socket-dirs-excluded"
+      (lib.all (p: lib.elem "x ${p}" cfg-tmp-default.systemd.tmpfiles.rules) [
+        "/tmp/.X11-unix"
+        "/tmp/.ICE-unix"
+        "/tmp/.XIM-unix"
+        "/tmp/.font-unix"
+        "/tmp/.Test-unix"
+      ])
+      "rules: ${builtins.toJSON cfg-tmp-default.systemd.tmpfiles.rules}"
+    )
+
+    (check "tmp/custom-ages-rendered"
+      (
+        lib.elem "q /tmp 1777 root root 2d" cfg-tmp-custom-ages.systemd.tmpfiles.rules
+        && lib.elem "q /var/tmp 1777 root root 7d" cfg-tmp-custom-ages.systemd.tmpfiles.rules
+      )
+      "rules: ${builtins.toJSON cfg-tmp-custom-ages.systemd.tmpfiles.rules}"
+    )
+
+    (check "tmp/cleanup-can-be-disabled"
+      (!(lib.any (r: lib.hasPrefix "q /tmp " r) cfg-tmp-cleanup-off.systemd.tmpfiles.rules))
+      "rules: ${builtins.toJSON cfg-tmp-cleanup-off.systemd.tmpfiles.rules}"
+    )
+
+    (check "tmp/default-tmpfs-still-ram"
+      (cfg-tmp-default.boot.tmp.useTmpfs && cfg-tmp-default.boot.tmp.tmpfsSize == "30%")
+      "useTmpfs=${builtins.toJSON cfg-tmp-default.boot.tmp.useTmpfs} size=${builtins.toJSON cfg-tmp-default.boot.tmp.tmpfsSize}"
+    )
+
+    (check "tmp/disk-root-disables-tmpfs"
+      (
+        cfg-tmp-disk-root.boot.tmp.useTmpfs == false
+        && !(cfg-tmp-disk-root.fileSystems ? "/tmp")
+      )
+      "useTmpfs=${builtins.toJSON cfg-tmp-disk-root.boot.tmp.useTmpfs} fileSystems=/tmp=${builtins.toJSON (cfg-tmp-disk-root.fileSystems."/tmp" or null)}"
+    )
+
+    (check "tmp/disk-dataset-mounts-zfs"
+      (
+        cfg-tmp-disk-dataset.boot.tmp.useTmpfs == false
+        && cfg-tmp-disk-dataset.fileSystems."/tmp".device == "solid/system/tmp"
+        && cfg-tmp-disk-dataset.fileSystems."/tmp".fsType == "zfs"
+        && lib.elem "nofail" cfg-tmp-disk-dataset.fileSystems."/tmp".options
+      )
+      "fileSystems=/tmp=${builtins.toJSON cfg-tmp-disk-dataset.fileSystems."/tmp"}"
     )
   ]
   ++ levelMatrixChecks

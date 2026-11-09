@@ -106,6 +106,34 @@ There's no default level and no eval-time auto-detection by design — see
   60).
 - `minFreeKbytesOverride` — escape hatch only; no level sets this by default
   (see [docs/rationale.md \[6\]](docs/rationale.md#6-vmmin_free_kbytes-untouched)).
+- `tmp.cleanup.enable` — age-based cleanup of `/tmp` and `/var/tmp` through
+  systemd-tmpfiles (default: the value of `nixram.enable`; set explicitly on a
+  host that wants cleanup without the rest of the module, such as a container
+  sharing its host kernel).
+- `tmp.cleanup.tmpAge` — remove `/tmp` entries untouched for this long
+  (default `10d`; systemd-tmpfiles age syntax).
+- `tmp.cleanup.varTmpAge` — remove `/var/tmp` entries untouched for this long
+  (default `30d`).
+- `tmp.disk.enable` — disk-backed `/tmp` instead of tmpfs (default false).
+  With `tmp.disk.zfsDataset` unset, `/tmp` is a plain directory on the root
+  filesystem; with a dataset name, that ZFS dataset is mounted at `/tmp`.
+- `tmp.disk.zfsDataset` — ZFS dataset for `/tmp` (e.g. `solid/system/tmp`).
+  The dataset must already exist with `mountpoint=legacy`, `sync=disabled`,
+  `compression=lz4`, `atime=off`, `xattr=sa`, execution enabled, and no
+  snapshots or backup. nixram declares the mount; it never creates datasets.
+- `tmp.tmpfsSize` — size of the tmpfs at `/tmp` when `tmp.disk.enable` is
+  false (NixOS backend only; default `30%`).
+
+### `/tmp` placement and cleanup
+
+A tmpfs `/tmp` is RAM: its pages can only be swapped, never dropped like page
+cache, so abandoned build scratch turns into the same zram/swap pressure the
+rest of this module exists to govern. `tmp.disk.enable = true` moves `/tmp`
+to a dataset (or to the root filesystem), where the kernel's page cache keeps
+hot temp bytes in RAM and evicts them under pressure without a mover or timer.
+The age rules above are the safety net for either backing; they clean `/tmp`
+after ten days and `/var/tmp` after thirty, never touch the X11/ICE socket
+directories, and leave `systemd-private-*` to systemd's own upstream rules.
 
 ## User-session working sets
 
@@ -198,6 +226,10 @@ system-manager's smaller, real option surface instead of NixOS's:
   are applied via a plain `/etc/sysctl.d/90-nixram.conf` file plus a
   re-apply bridge unit, since system-manager has no `boot.kernel.sysctl`
   abstraction — same real effect, different mechanism.
+- `tmp.disk.enable` requires `tmp.disk.zfsDataset` on this backend: it renders
+  a systemd `tmp.mount` for the dataset, and has no `boot.tmp` surface with
+  which to create or remove a tmpfs. `tmp.cleanup` is the same on both
+  backends and works here without `nixram.enable`.
 - systemd-oomd's PSI slice configuration ports over almost unchanged
   (`systemd.slices` renders through the identical code NixOS itself uses);
   toggling whether the `systemd-oomd` **daemon** runs at all isn't

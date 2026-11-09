@@ -138,6 +138,23 @@ let
     };
   };
 
+  # --- tmp ---------------------------------------------------------------
+  # Cleanup is deliberately independent of the master switch: a container
+  # (archlxc) imports nixram only for the package policy and must not adopt
+  # host-wide sysctls, but its /tmp still needs the same age cleanup.
+  cfg-tmp-cleanup-without-master = evalFor {
+    nixram.enable = lib.mkForce false;
+    nixram.tmp.cleanup.enable = true;
+  };
+
+  cfg-tmp-disk = evalFor {
+    nixram.level = "24G";
+    nixram.tmp.disk = {
+      enable = true;
+      zfsDataset = "solid/system/tmp";
+    };
+  };
+
   # Same "state the level, like any real consumer would" contract as every
   # other fixture in this file (see cfg-24G) -- these three were the only
   # ones that omitted it, which meant they never actually reached the
@@ -660,6 +677,61 @@ let
         && !(cfg-oomd-disabled-with-sacrificial-slice.systemd.slices ? "user")
       )
       "slices: ${builtins.toJSON (builtins.attrNames cfg-oomd-disabled-with-sacrificial-slice.systemd.slices)}"
+    )
+
+    # --- tmp ---------------------------------------------------------------
+    (check "sm-tmp/default-cleanup-rules"
+      (
+        lib.elem "q /tmp 1777 root root 10d" cfg-24G.systemd.tmpfiles.rules
+        && lib.elem "q /var/tmp 1777 root root 30d" cfg-24G.systemd.tmpfiles.rules
+      )
+      "rules: ${builtins.toJSON cfg-24G.systemd.tmpfiles.rules}"
+    )
+
+    (check "sm-tmp/display-socket-dirs-excluded"
+      (lib.all (p: lib.elem "x ${p}" cfg-24G.systemd.tmpfiles.rules) [
+        "/tmp/.X11-unix"
+        "/tmp/.ICE-unix"
+        "/tmp/.XIM-unix"
+        "/tmp/.font-unix"
+        "/tmp/.Test-unix"
+      ])
+      "rules: ${builtins.toJSON cfg-24G.systemd.tmpfiles.rules}"
+    )
+
+    (check "sm-tmp/cleanup-works-without-master-switch"
+      (lib.elem "q /tmp 1777 root root 10d" cfg-tmp-cleanup-without-master.systemd.tmpfiles.rules)
+      "rules: ${builtins.toJSON cfg-tmp-cleanup-without-master.systemd.tmpfiles.rules}"
+    )
+
+    (check "sm-tmp/disk-declares-zfs-mount-unit"
+      (
+        let
+          m = lib.findFirst (x: x.where == "/tmp") null cfg-tmp-disk.systemd.mounts;
+        in
+        m != null
+        && m.what == "solid/system/tmp"
+        && m.type == "zfs"
+        && lib.elem "local-fs.target" m.wantedBy
+      )
+      "mounts: ${builtins.toJSON cfg-tmp-disk.systemd.mounts}"
+    )
+
+    (check "sm-tmp/disk-mount-ordered-after-zfs-import"
+      (
+        let
+          m = lib.findFirst (x: x.where == "/tmp") null cfg-tmp-disk.systemd.mounts;
+        in
+        m != null
+        && m.unitConfig.Requires == "zfs-mount.service"
+        && m.unitConfig.After == "zfs-mount.service"
+      )
+      "mounts: ${builtins.toJSON cfg-tmp-disk.systemd.mounts}"
+    )
+
+    (check "sm-tmp/disk-without-dataset-refused"
+      (evalFails { nixram.tmp.disk.enable = true; })
+      "system-manager accepted a disk-backed /tmp with no dataset (it cannot mount a non-ZFS /tmp itself)"
     )
   ]
   ++ thpChecks;
