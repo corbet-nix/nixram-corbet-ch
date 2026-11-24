@@ -34,7 +34,8 @@ let
   activeLevel = levels.${activeLevelName};
 
   rendered = thpLib.render {
-    tier = activeLevel.thp;
+    # `nixram.thp.defrag` replaces only the tier's defrag value; everything else stays the tier's.
+    tier = activeLevel.thp // optionalAttrs (cfg.thp.defrag != null) { defrag = cfg.thp.defrag; };
     inherit (cfg.hardware) arch basePageKiB;
     kernelVersion = config.boot.kernelPackages.kernel.version;
   };
@@ -56,6 +57,28 @@ in
         Apply the level's transparent-hugepage policy (rationale.md [20]).
         Turn it off only where the kernel is not this host's own, e.g. a
         container sharing its host's kernel.
+      '';
+    };
+
+    thp.defrag = mkOption {
+      type = types.nullOr (
+        types.enum [
+          "always"
+          "defer"
+          "defer+madvise"
+          "madvise"
+          "never"
+        ]
+      );
+      default = null;
+      example = "never";
+      description = ''
+        Override the tier's `defrag` (the only THP value a host may override; null keeps the
+        tier's, rationale.md [20]). Run-time only (sysfs, written by nixram-thp.service on
+        every activation whose values changed): defrag is not a kernel parameter. With THP
+        `enabled` (and the mTHP sizes set to `always`), `defer` and `defer+madvise` wake kswapd
+        and kcompactd on every failed huge-page fault; `never` makes those faults give up
+        silently and fall back to base pages.
       '';
     };
 
