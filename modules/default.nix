@@ -280,7 +280,7 @@ in
     # config layer could read exactly one of them from here. The others
     # became literals somewhere else: both consuming hosts write their own
     # `vm.page-cluster = 0`, and the dire-tier `vm.vfs_cache_pressure =
-    # 200` lives in the infra profile this project measured it FROM. Second
+    # 200` lives in the host profile this project measured it FROM. Second
     # copies, exactly what the hint mechanism exists to prevent -- change
     # the number here and it reaches nobody, and nothing anywhere says so.
     #
@@ -423,7 +423,8 @@ in
         Escape hatch: override the level's primary (synchronous, write-path)
         compression algorithm. Level defaults: `zstd(level=3)` with no
         recompression at all at 256M/512M/1G (the operator's own instruction:
-        "everything up to a GB goes to zstd primary and done"); `lz4`
+        everything up to 1 GB goes to zstd as the primary algorithm and stops
+        there); `lz4`
         paired with `zstd(level=3)` recompression from 2G up -- see
         docs/rationale.md [9] for why the split falls at the 1G/2G
         boundary (workload compute-boundedness, not headroom).
@@ -493,7 +494,7 @@ in
         systemd OnCalendar= expression for how often the recompression
         timer CHECKS whether to act -- not how often it actually
         recompresses. Cadence is idle-gated (the operator's explicit policy:
-        "whenever there is idle time", not a fixed schedule): every firing
+        whenever there is idle time, not a fixed schedule): every firing
         reads CPU PSI first and does nothing unless the box is genuinely
         quiet right now, so a busy box simply defers to its next idle
         window instead of being forced to run regardless of load, while a
@@ -513,8 +514,8 @@ in
         raises `vm.swappiness` above the level's low reluctant baseline
         during genuine, sustained memory pressure -- then lowers it back
         once the pressure has genuinely passed. the operator's own design
-        intent: "swap is for overflow when upgrades run or whatever, or
-        for icecold pages" -- a low static swappiness serves that on its
+        intent: swap is for overflow when upgrades run, or for icecold
+        pages -- a low static swappiness serves that on its
         own most of the time, but a real overflow event (a deploy spike,
         a burst of legitimate load) still needs the kernel able to lean
         on swap when it genuinely has to. On by default only on
@@ -955,7 +956,7 @@ in
 
       # ── vfsCachePressureHint's value, and why only dire tiers get one ───
       #
-      # own-measured, real production evidence -- verified live via SSH against
+      # own-measured, real production evidence -- verified live against
       # three actual boxes running zram (none of them nixram itself; all three
       # predate it), then cross-checked against their own source repos rather
       # than trusting the live sysctl dump alone. That second step is the whole
@@ -964,16 +965,16 @@ in
       # turn out to be nobody's decision at all. Only the config history tells
       # the two apart, and on this sysctl it separated all three readings.
       #
-      # e2-micro (1G, a real "dire" tier) runs vfs_cache_pressure=200 in
+      # A 1 GB cloud VM (a real "dire" tier) runs vfs_cache_pressure=200 in
       # production -- not inherited and not accidental: it is "Step 5" of a
-      # documented, red-teamed hardening bisection (infra
-      # modules/nixos/profiles/base.nix), chosen specifically to evict
-      # inode/dentry caches aggressively once memory gets genuinely tight on a
-      # box with almost nothing to spare. vultr (512M, dire) declares nothing
-      # for this sysctl and reads the kernel default (100) live.
+      # documented, red-teamed hardening bisection, chosen specifically to
+      # evict inode/dentry caches aggressively once memory gets genuinely
+      # tight on a box with almost nothing to spare. A 512 MB VM (dire)
+      # declares nothing for this sysctl and reads the kernel default (100)
+      # live.
       #
-      # NO RELUCTANT-TIER EVIDENCE EXISTS ANYWHERE IN THIS PROJECT. The
-      # 128G-class reference server reads 50 live, and that 50 is not a
+      # NO RELUCTANT-TIER EVIDENCE EXISTS ANYWHERE IN THIS PROJECT. A
+      # 128G-class server reads 50 live, and that 50 is not a
       # memory-tuning decision by anyone: the host declares nothing for this
       # sysctl. The value is written into its kernel by a privileged desktop
       # container that shares it: the container's distro ships

@@ -100,7 +100,7 @@ let
   # Proves the mkDefault fix on "-.slice"/"user.slice" actually works: a
   # host can override just ONE slice with a plain assignment (no
   # lib.mkForce) while the other keeps nixram's own default -- exactly the
-  # pattern a real host (e2-micro) needs to preserve its own
+  # pattern a real small host needs to preserve its own
   # incident-tuned oomd config (root slice at a custom percentage, user
   # slice deliberately left unarmed) on top of nixram.
   cfg-override-user-slice = evalFor {
@@ -243,7 +243,7 @@ let
     nixram.level = "4G";
     nixram.tmp.disk = {
       enable = true;
-      zfsDataset = "solid/system/tmp";
+      zfsDataset = "tank/system/tmp";
     };
   };
   cfg-tmp-cleanup-off = evalFor {
@@ -814,7 +814,7 @@ let
       cfg-4G.systemd.services."nixram-zswap-disable".script
     ) "script: ${cfg-4G.systemd.services."nixram-zswap-disable".script}")
 
-    # ORDERING-CYCLE GUARD (2026-07-29 incident). Ordering this unit before
+    # ORDERING-CYCLE GUARD (a past boot failure). Ordering this unit before
     # systemd-zram-setup@zram0.service places it in the EARLY BOOT chain, but a
     # service's default dependencies also add an implicit After=basic.target --
     # and basic.target comes after sysinit.target, which that same chain feeds.
@@ -822,7 +822,7 @@ let
     # choosing. On a real host it deleted suid-sgid-wrappers.service: /run/wrappers
     # was never populated, PAM's unix_chkpwd helper did not exist, and every
     # authentication path failed at once -- ssh AND console. The machine booted
-    # fine and served k3s and NFS while being impossible to log into, and nothing
+    # fine and served its workloads and NFS while being impossible to log into, and nothing
     # in the failure named nixram. Never let this default come back.
     (check "mode-zram/runtime-disable-breaks-default-deps"
       ((cfg-4G.systemd.services."nixram-zswap-disable".unitConfig.DefaultDependencies or true) == false)
@@ -876,7 +876,7 @@ let
     ) "kernelParams: ${builtins.toJSON cfg-mode-zswap.boot.kernelParams}")
 
     # --- mode-zswap ------------------------------------------------------
-    # Values here match the reference laptop's real production deployment, not the
+    # Values here match a real production deployment, not the
     # untested upstream/Pop!_OS defaults -- rationale.md [5], [10].
     (check "mode-zswap/kernel-params" (lib.all (p: lib.elem p cfg-mode-zswap.boot.kernelParams) [
       "zswap.enabled=1"
@@ -1552,7 +1552,7 @@ let
         in
         cfg-tmp-disk-dataset.boot.tmp.useTmpfs == false
         && m != null
-        && m.what == "solid/system/tmp"
+        && m.what == "tank/system/tmp"
         && m.type == "zfs"
         && lib.elem "local-fs.target" m.wantedBy
         && m.unitConfig.After == "zfs-mount.service"

@@ -11,8 +11,7 @@
 # Rendered as a single `environment.etc."sysctl.d/90-nixram.conf"` file
 # instead, `replaceExisting = true` (system-manager silently no-ops an
 # `environment.etc` entry without this whenever the target path already
-# exists on disk -- see the reference deployment's own notes
-# "Trap 1"), plus a bridge unit that re-triggers systemd-sysctl.service when
+# exists on disk), plus a bridge unit that re-triggers systemd-sysctl.service when
 # the file's content changes. Writing the file is not applying it:
 # systemd-sysctl only reads sysctl.d at boot, so without the bridge a changed
 # value would sit on disk, inert, until the next reboot -- the exact pattern

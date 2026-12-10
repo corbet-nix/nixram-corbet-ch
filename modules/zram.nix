@@ -70,7 +70,7 @@ let
   # The recompression maintenance script: a rolling two-phase design,
   # gated on actual system idleness rather than run unconditionally on a
   # fixed schedule (the operator's explicit correction -- cadence should be
-  # "whenever there is idle time", not a fixed calendar interval). The
+  # whenever there is idle time, not a fixed calendar interval). The
   # timer fires often (see recompressionTimer.onCalendar's new default);
   # each firing checks CPU PSI first and does nothing at all unless the
   # box is genuinely quiet right now, so a busy box simply defers to
@@ -97,7 +97,7 @@ let
   #   2. the device node exists but the device is not initialised
   #      (initstate != 1). A real boot race, not a theoretical one: the timer
   #      carries Persistent=true, so it fires a catch-up run the moment
-  #      timers.target is reached, and on corbet-server that landed one second
+  #      timers.target is reached, and on a 128G-class server that landed one second
   #      BEFORE systemd-zram-setup@zram0 had set disksize. The kernel's
   #      recompress_store() bails with -EINVAL while !init_done(zram), so such a
   #      run can do nothing except fail.
@@ -120,7 +120,7 @@ let
   # MARKING -- never ran at all. That is the worst possible coupling, because
   # phase 2 is what feeds the NEXT run: once phase 1 starts failing the device
   # stops being marked, so the mechanism cannot resume on its own even after the
-  # condition that broke phase 1 has gone away. Measured on corbet-server: 36
+  # condition that broke phase 1 has gone away. Measured on a 128G-class server: 36
   # consecutive failed runs, one every 15 minutes from 04:00 to 12:45, each
   # dying on `echo "type=idle" > /sys/block/zram0/recompress` with "write error:
   # Invalid argument" while recomp_algorithm was empty. The journal carried
@@ -223,8 +223,8 @@ let
   # PSI-gated swappiness relief valve. the operator's own design intent: hold
   # swappiness LOW at rest (reluctant tiers: only cache eviction, never
   # anon, under normal fluctuation), but let the kernel actually use swap
-  # once a real overflow event is underway -- "swap is for overflow when
-  # upgrades run or whatever, or for icecold pages," not for routine
+  # once a real overflow event is underway -- swap is for overflow when
+  # upgrades run, or for icecold pages, not for routine
   # fullness. Hysteresis, not a single threshold: avg10 (10s average) is
   # fast enough to catch a real spike quickly and enter relief; avg60
   # (60s average) is deliberately the SLOWER signal required to leave
@@ -279,7 +279,7 @@ let
         # and the valve would sit at state=baseline forever, reporting success
         # every 30s while the declared value was not in effect.
         #
-        # That is not hypothetical: corbet-server was found at a live
+        # That is not hypothetical: a 128G-class server was found at a live
         # swappiness of 150 with 10 declared, state=baseline on disk, and the
         # last real transition logged 12 days earlier. The reluctant-tier
         # design (low static baseline + a valve that briefly lifts to 60) was
@@ -397,7 +397,7 @@ in
       ];
       conflicts = [ "shutdown.target" ];
       # DefaultDependencies=false IS LOAD-BEARING, and its absence is not a style
-      # nit -- it cost a host every login path at once (2026-07-29).
+      # nit -- it cost a host every login path at once.
       #
       # `before = systemd-zram-setup@zram0.service` puts this unit inside the EARLY
       # BOOT chain: that generator-made unit runs before dev-zram0.swap, which
@@ -415,8 +415,8 @@ in
       # suid-sgid-wrappers.service, so /run/wrappers was never populated, PAM's
       # unix_chkpwd helper did not exist, and EVERY authentication path failed --
       # ssh and console alike ("helper binary execve failed", "Access denied for
-      # user root by PAM account configuration"). The box booted, served k3s and
-      # NFS, and could not be logged into. Nothing in the log named nixram.
+      # user root by PAM account configuration"). The box booted, served its
+      # workloads and NFS, and could not be logged into. Nothing in the log named nixram.
       #
       # Turning default dependencies off drops the implicit basic.target ordering
       # and leaves only the one edge that is actually wanted (before zram setup).

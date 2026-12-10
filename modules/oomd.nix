@@ -64,8 +64,8 @@ let
   activeLevelName = if cfg.level != null then cfg.level else builtins.head levelNames;
   activeLevel = levels.${activeLevelName};
 
-  # directed -- the operator: "for the the reference laptop at least adapt to what it has
-  # now." zswap's real deployment cut the duration to 3s (from the 30s
+  # directed -- the operator: for the reference laptop at least, adapt to what it has
+  # now. zswap's real deployment cut the duration to 3s (from the 30s
   # shared default) system-wide, specifically to react faster under a
   # bursty compute (LLM-load) workload -- this is the one place nixram's
   # "zram/zswap share the number" stance (rationale.md [10]) turned out
@@ -230,7 +230,7 @@ in
     # the root slice at a different percentage than the level default while
     # leaving user.slice alone entirely) with a plain assignment, the same
     # "escape hatch on every layer, no mkForce needed" promise
-    # modules/sysctls.nix already keeps -- e2-micro needs exactly this to
+    # modules/sysctls.nix already keeps -- a 1 GB cloud VM needs exactly this to
     # preserve its own incident-tuned oomd config (root slice at 80%, user
     # slice deliberately left unarmed) on top of nixram. Without mkDefault
     # here, a host's own plain `systemd.slices."user".sliceConfig = {};`

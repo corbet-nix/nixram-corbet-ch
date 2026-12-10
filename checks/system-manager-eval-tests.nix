@@ -4,7 +4,7 @@
 # EVAL-TIME tests for the system-manager backend (system-manager/*.nix).
 # Same spirit as checks/default.nix's NixOS eval-tests -- no VM, no build:
 # evaluates a real system-manager configuration via system-manager's own
-# `lib.makeSystemConfig` (the same function real hosts like the reference laptop use)
+# `lib.makeSystemConfig` (the same function real hosts use)
 # and inspects what it RENDERS into `config`/`options`. These confirm the
 # module renders the right `environment.etc`/`systemd.slices`/etc entries;
 # they say nothing about runtime behavior on a real activated host.
@@ -52,7 +52,7 @@ let
     nixram.zswap.maxPoolPercent = 40;
   };
   # A host adopting nixram's sysctls while keeping its OWN existing,
-  # differently-shaped oomd setup for now (e.g. the reference laptop's first rollout).
+  # differently-shaped oomd setup for now (e.g. a first rollout on an existing laptop).
   cfg-oomd-disabled = evalFor {
     nixram.level = "24G";
     nixram.oomd.enable = false;
@@ -140,7 +140,7 @@ let
 
   # --- tmp ---------------------------------------------------------------
   # Cleanup is deliberately independent of the master switch: a container
-  # (archlxc) imports nixram only for the package policy and must not adopt
+  # (an Arch container) imports nixram only for the package policy and must not adopt
   # host-wide sysctls, but its /tmp still needs the same age cleanup.
   cfg-tmp-cleanup-without-master = evalFor {
     nixram.enable = lib.mkForce false;
@@ -151,7 +151,7 @@ let
     nixram.level = "24G";
     nixram.tmp.disk = {
       enable = true;
-      zfsDataset = "solid/system/tmp";
+      zfsDataset = "tank/system/tmp";
     };
   };
 
@@ -266,8 +266,8 @@ let
     # --- level-24G-defaults (mode = zswap) --------------------------------
     (check "sm-24G/sysctl-file-sorts-after-distro-defaults"
       # Regression guard: CachyOS ships its own conflicting sysctl values in
-      # /usr/lib/sysctl.d/70-cachyos-settings.conf (confirmed live on
-      # the reference laptop) -- systemd-sysctl's last-file-wins ordering means
+      # /usr/lib/sysctl.d/70-cachyos-settings.conf (confirmed on a
+      # CachyOS install) -- systemd-sysctl's last-file-wins ordering means
       # anything sorting before "70" would be silently overridden. "90" is
       # not a magic number to preserve for its own sake; the REAL
       # requirement is "later than 70".
@@ -710,7 +710,7 @@ let
           m = lib.findFirst (x: x.where == "/tmp") null cfg-tmp-disk.systemd.mounts;
         in
         m != null
-        && m.what == "solid/system/tmp"
+        && m.what == "tank/system/tmp"
         && m.type == "zfs"
         && lib.elem "local-fs.target" m.wantedBy
       )

@@ -89,8 +89,8 @@ correction, not a rename.** An earlier version of this note put the
 eager/reluctant split at 1G/2G, reasoning 1G had "enough true RAM to be
 reluctant." That was undone once the operator explained the actual
 distinguishing factor between the small-tier and large-tier examples
-directly ([9]): "with 1GB RAM, you need to get whatever you can" describes
-urgency, the same "light usage, RAM-desperate" story that justifies
+directly ([9]): with 1 GB of RAM a box has to take whatever it can get, which
+describes urgency, the same "light usage, RAM-desperate" story that justifies
 256M/512M's eager value — not "enough RAM to comfortably wait" the old 60
 value was reasoned from. Swappiness now groups with the
 compression-architecture split (row 4 / [9]) rather than cutting across
@@ -107,8 +107,8 @@ operator's own explicit revision. The reluctant tiers' resting value,
 point (their previous long-running NAS-class server), given
 directly when questioning whether 60 was still too high. The tier split
 itself (dire tiers eager, reluctant tiers low-at-rest) generalizes the
-operator's qualitative direction ("swappiness should be low, and super
-low for zswap... only push very cold pages there voluntarily"), and
+operator's qualitative direction (swappiness should be low, lower still
+for zswap, so that only very cold pages are pushed there voluntarily), and
 where the eager/reluctant line falls is this project's own policy
 call — but neither final resting number is just reasoned anymore: the
 eager value went through an adversarially-revised intermediate stage
@@ -176,8 +176,8 @@ was "mechanism-correct, not lazy," on the reasoning that no precedent
 tapers swappiness by RAM size the way `watermark_scale_factor` is tapered.
 That argument still holds for the SHAPE (flat, not tapered by size) — but
 60 itself turned out to be the wrong resting value once the operator
-directly questioned it: "60 is still very high. A long-running NAS-class
-server had 10, the reference laptop has 25." 60 was never chosen *for*
+directly questioned it: 60 is still very high, since a long-running NAS-class
+server ran 10 and the reference laptop runs 25. 60 was never chosen *for*
 this tier group — it's simply the kernel's own plain, untuned default,
 inherited by not picking anything else. It was never checked against
 this project's own real, historical host data until asked directly.
@@ -243,7 +243,7 @@ touched.
 (ships 0 for zram).
 
 **A live counter-example worth naming, not because it changes the decision
-but because it was momentarily mis-stated:** vultr (real zram,
+but because it was momentarily mis-stated:** a 512 MB VM (real zram,
 confirmed via its own `zram-generator.conf`) runs `page-cluster=3`. A first
 pass called this "the correct kernel default for HDD swap" — wrong on two
 counts: zram is never HDD-backed (it's always RAM), and 3 there isn't a
@@ -321,7 +321,7 @@ rather than on memory scarcity. Running it alongside oomd does not make it
 complementary; it adds a second killer whose trigger condition has nothing to
 do with how much memory is free.
 
-**Measured, corbet-server (128G tier, 125 GiB RAM, 12 days uptime):** four
+**Measured, a 128G-tier server (125 GiB RAM, 12 days uptime):** four
 global OOM kills, every one invoked by `kswapd0`, all with the same stack:
 
     oom_kill_process+0x1c2/0x240
@@ -336,16 +336,16 @@ The kernel's own dump at the first kill:
 
 74 GiB free — roughly 29x the high watermark — 790 MB of reclaimable page
 cache, 91 GiB of free swap, and `all_unreclaimable? no`. There was no memory
-shortage of any kind. It killed `tuwunel`, `victoria-metrics` and `litellm`
-twice: production workloads, on a box with 74 GiB free. No ordinary reclaim
+shortage of any kind. It killed production services (three
+different ones, four kills in all) on a box with 74 GiB free. No ordinary reclaim
 path can reach `out_of_memory()` in that state; `kswapd` calling it directly
 is only reachable through the `min_ttl` branch.
 
-**Measured, corbet-eu-vultr (512M tier, 456 MiB RAM):** the same signature at
+**Measured, a 512M-tier VM (456 MiB RAM):** the same signature at
 the other extreme — 263 kills in one boot, every one through
 `kswapd -> balance_pgdat -> out_of_memory`, with ~290 MB of reclaimable page
 cache present throughout. Here memory genuinely was tight, so on its own this
-host would have been arguable. corbet-server is what makes it conclusive: the
+host would have been arguable. The 128G-tier server is what makes it conclusive: the
 two share a mechanism, not a memory shortage.
 
 **Consequence of 0:** the kernel's own OOM killer and the PSI-driven oomd layer
@@ -408,10 +408,10 @@ version put 256M/512M in the zstd-only bucket alongside 1G with no
 recompression. That was revised, reasoning that the dire tiers must "lean
 on zram willingly" and needed a cheap primary — but this revision
 over-applied the operator's own explicit instruction, which actually said
-the opposite: "make sure that everything up to a GB goes to zstd primary
-and done... IF we encounter such a weak specimen we go for lz4 probably AND
-then recompress to zstd. But this is only for the weakest of weak CPU
-bound machines. And even then I am not sure." The "lz4 then recompress"
+the opposite: everything up to 1 GB goes to zstd as the primary algorithm
+and stops there; only if a very weak specimen is encountered is lz4 with
+recompression to zstd considered, and only for the weakest CPU-bound
+machines, with doubt even then. The "lz4 then recompress"
 path was a narrow, uncertain exception for the weakest possible hardware —
 not the default for the whole 256M-768M band. Giving 256M/512M/768M the
 lz4+recompress architecture was a real implementation mistake, caught and
@@ -437,13 +437,12 @@ from the recompression pass riding along behind it. The fix is not "tune the
 level," it's "never pair the two."
 
 **Attribution, precisely — this matters here more than usual.** The
-operator's own worked examples, in the operator's own words: "everything
-up to a GB goes to zstd primary and done" (256M/512M/1G, zstd-alone); the
-~128G server uses lz4-then-zstd ("we should use lz4 and then zstd"),
-while being explicitly described as *reluctant* ("reluctant to take stuff
-to swap and only use it for cold stuff"). This was then generalized on
-request ("generalize them... each story is an example of the more general
-story"). The firm pairing rule and the account of *why* the two groups
+operator's own worked examples: everything up to 1 GB uses zstd as the
+primary algorithm and stops there (256M/512M/1G, zstd-alone); the ~128G
+server uses lz4-then-zstd, while being explicitly described as *reluctant*
+(reluctant to take anything to swap, using it only for cold pages). This
+was then generalized on request, each story being an example of the more
+general story. The firm pairing rule and the account of *why* the two groups
 differ are this project's attempt at that generalization; the
 architecture split itself (where the line falls) is the operator's.
 
@@ -692,8 +691,8 @@ going denser again.
 this design gave 256M/512M the lz4+recompression architecture,
 reasoning they were forced to "lean on zram willingly" and needed a cheap
 primary with recompression behind it. That was a real implementation
-mistake — the operator's own instruction was "everything up to a GB goes
-to zstd primary and done," with lz4-then-recompress reserved as a narrow,
+mistake — the operator's own instruction was that everything up to 1 GB
+uses zstd as the primary algorithm and stops there, with lz4-then-recompress reserved as a narrow,
 uncertain exception for the weakest possible hardware, not the default
 for the whole band (see [9]'s correction history). With that fixed,
 recompression has nothing to add at these tiers for the same reason it
@@ -909,9 +908,8 @@ resolved.
 is the operator's own real historical data point (their previous
 long-running NAS-class server ran swappiness=10), given directly when
 questioning whether 60 was still too high. The relief mechanism's
-existence and its purpose ("swap is for overflow when upgrades run or
-whatever, or for icecold pages") are also the operator's, stated
-directly. The specific thresholds and check cadence below are this
+existence and its purpose (swap is for overflow when upgrades run, or for icecold pages)
+are also the operator's, stated directly. The specific thresholds and check cadence below are this
 project's own implementation, reasoned but unvalidated — a real
 VM test now exercises the mechanism at least once (see below), which is
 progress, not the same thing as a settled validation.
@@ -926,7 +924,8 @@ reclaimable cache to begin with), 60 gives the kernel real license to
 reach for swap during entirely ordinary fluctuation — not because
 anything is actually wrong, just because the ratio permits it once
 reclaim happens to trigger at all. That's precisely the failure mode the
-operator flagged: "we don't want them to start swapping just because."
+operator flagged: the servers should not start swapping just because they
+run full.
 
 **Why a single lower number isn't enough on its own.** A flat, very low
 swappiness (10, or even lower) makes swap-touching rare — but it doesn't
@@ -1074,16 +1073,16 @@ any upstream precedent or further word from the operator.
 100); reluctant tiers (2G-128G) leave it untouched.
 
 **Honesty:** own-measured, real production evidence — stronger than a first
-pass gave it credit for. Verified live (SSH) against three real boxes
+pass gave it credit for. Verified live against three real boxes
 running zram, none of them nixram itself (all three via a separate,
-hand-rolled `zram-generator.conf`): a real 128G-class server, e2-micro
-(1G), vultr (512M). e2-micro runs `vfs_cache_pressure=200` in
+hand-rolled `zram-generator.conf`): a real 128G-class server, a 1 GB
+cloud VM, a 512 MB VM. The 1 GB VM runs `vfs_cache_pressure=200` in
 production — a first read of this called it "a stale leftover default,"
 which was wrong and got corrected by actually reading the source: it's
-"Step 5" of a documented, red-teamed hardening bisection (infra
-`modules/nixos/profiles/base.nix`), specifically chosen to evict
+"Step 5" of a documented, red-teamed hardening bisection,
+specifically chosen to evict
 inode/dentry caches aggressively once a 1G box's memory genuinely tightens.
-The 128G-class server and vultr both sit at the plain kernel default
+The 128G-class server and the 512 MB VM both sit at the plain kernel default
 (100) for this sysctl — no file in their config sets it at all.
 
 **Reasoning:** this is the zswap profile's own `vfs_cache_pressure=80` note
@@ -1100,9 +1099,8 @@ willingly" ethos via their own eager swappiness ([3]). Reluctant tiers have
 no comparable evidence either direction, so they stay at the untouched
 kernel default rather than guess.
 
-**Source:** e2-micro's own real, live, bisection-tested production config
-(`modules/nixos/profiles/base.nix`, "Step 5" of a documented hardening
-process, 2026-05-26).
+**Source:** the 1 GB VM's own real, live, bisection-tested production config
+("Step 5" of a documented hardening process).
 
 ## [19] vm.overcommit_memory = 1, reluctant tiers only (2G-128G)
 
@@ -1113,15 +1111,15 @@ leave it untouched.
 **Honesty:** extrapolated, and deliberately hedged rather than overclaimed.
 A first pass at this presented a real 128G-class server's real, live
 `overcommit_memory=1` as if it were confirming evidence for a clean
-eager/reluctant split, alongside e2-micro and vultr both sitting
+eager/reluctant split, alongside the 1 GB and 512 MB VMs both sitting
 at the kernel default (0) — a pattern that looked clean across all three
 real boxes checked. It doesn't hold up as CAUSAL evidence under closer
-scrutiny: grepping that server's own infra repo top to bottom finds no
+scrutiny: grepping that server's own configuration repository top to bottom finds no
 file that sets `overcommit_memory` for it at all — it is plausibly just a
-k3s/Kubernetes convention (kubelet preflight commonly wants this) riding
+Kubernetes convention (kubelet preflight commonly wants this) riding
 along for a reason unrelated to memory-pressure design, not proof anyone
 was deliberately reasoning about zram-tier overcommit policy. Neither
-e2-micro nor vultr set this sysctl deliberately either (both are
+the 1 GB VM nor the 512 MB VM set this sysctl deliberately either (both are
 just the plain kernel default). So the real evidence here is much thinner
 than the vfs_cache_pressure case above — directionally suggestive, not
 confirmed by the host sample it happened to be checked against.
@@ -1158,14 +1156,14 @@ one value across the fleet: the CachyOS kernel builds with `always`, the
 stock kernel with `madvise`, and a host without a declaration shows whatever
 was last written by hand.
 
-**Why it exists (measured, 2026-10-27).** corbet-server (128G level, CachyOS
+**Why it exists (measured).** A 128G-level server (CachyOS
 kernel, build default `always`) ran with zero free order-9 blocks, 86%
 compaction failures, and constant reclaim/compaction churn, swapping into
 zram with 60 GB free. With `always`, every anonymous fault in a large enough
 VMA tries for a 2M folio and, failing, enters reclaim/compaction.
 
-**Tier boundaries — directed.** The operator: "the tiny class and then the big
-boys above 4, then above 8". tiny = 256M-2G, mid = 4G/6G, big = 8G-128G.
+**Tier boundaries — directed.** The operator: a tiny class, then the big
+class above 4G, then above 8G. tiny = 256M-2G, mid = 4G/6G, big = 8G-128G.
 
 **tiny: everything `never` — directed.** On 256M-2G a 2M folio is a large
 fraction of RAM, internal bloat is unaffordable, and kcompactd's CPU is taken
@@ -1251,8 +1249,8 @@ default.
 
 ### Pressure duration: 3s (down from the shared 30s default)
 
-**Honesty:** directed — the operator's own instruction ("for the
-reference laptop at least adapt to what it has now"), sourced from the
+**Honesty:** directed — the operator's own instruction (for the
+reference laptop at least, adapt to what it has now), sourced from the
 reference laptop's real production config.
 
 `mode = "zswap"` shortens `ManagedOOMMemoryPressureDurationSec` to 3s,
@@ -1326,8 +1324,7 @@ dead configuration.
 ### Swappiness: 25
 
 **Honesty:** directed — the operator's own stated figure, sourced from the
-reference laptop's real production zswap config ("the only zswap box is
-the reference laptop").
+reference laptop's real production zswap config (the only zswap box).
 
 An earlier version of this profile used 120 — a reasoned midpoint between
 the plain-disk kernel default (60) and zram's eager tiers' value at the
@@ -1367,8 +1364,8 @@ left untouched when it's HDD.
 
 ### Watermark scale factor: 50
 
-**Honesty:** directed — the operator: "for the reference laptop at least
-adapt to what it has now." The reference laptop's real production config
+**Honesty:** directed — the operator: for the reference laptop at least,
+adapt to what it has now. The reference laptop's real production config
 runs 50, halved from an earlier 100 after a real incident (100 amplified
 a reclaim feedback loop under CPU contention).
 

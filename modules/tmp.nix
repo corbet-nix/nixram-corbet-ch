@@ -19,11 +19,10 @@
 #                a ZFS dataset is mounted at /tmp; with it null, /tmp is a
 #                plain directory on the root filesystem. nixram does NOT
 #                create the dataset -- datasets are data-first: create and
-#                verify it on the pool, record it in the nixfs catalog, and
-#                only then declare the mount here. The fleet's catalog
-#                properties for this dataset are sync=disabled,
-#                compression=lz4, atime=off, xattr=sa, no snapshots and no
-#                backup (solid/system/tmp on corbet-server and the Elitebook).
+#                verify it on the pool, and only then declare the mount
+#                here. The recommended properties for this dataset are
+#                sync=disabled, compression=lz4, atime=off, xattr=sa, no
+#                snapshots and no backup (for example tank/system/tmp).
 #
 # WHY `q` AND NOT `d`: `q` cleans an existing directory by age without
 # taking ownership of its creation. That matches upstream systemd's own
@@ -111,14 +110,14 @@ in
       zfsDataset = mkOption {
         type = types.nullOr types.str;
         default = null;
-        example = "solid/system/tmp";
+        example = "tank/system/tmp";
         description = ''
           ZFS dataset to mount at `/tmp` when `tmp.disk.enable` is true. The
           dataset MUST already exist (data before declaration) with
           `mountpoint=legacy`, `sync=disabled`, `compression=lz4`,
           `atime=off`, `xattr=sa`, execution enabled, and no snapshots or
           backup. nixram declares the mount; it does not create or tune the
-          dataset -- that is the nixfs catalog's job. `null` means /tmp stays
+          dataset -- that is the storage layer's job. `null` means /tmp stays
           a plain directory on the root filesystem (the right shape on a
           non-ZFS host).
         '';
@@ -158,7 +157,7 @@ in
       #   * the system-manager backend renders the identical unit, so one
       #     shape describes both planes.
       # `After=zfs-mount.service`: the dataset only exists once the pool is
-      # imported. On corbet-server the pool is imported in the initrd, so the
+      # imported. On a host whose pool is imported in the initrd, the
       # unit is ready before local-fs; on a host whose ZFS pool is not the
       # root, zfs-mount.service is the ordering point (it is Before
       # local-fs.target on NixOS). Wants, not Requires: a host whose ZFS

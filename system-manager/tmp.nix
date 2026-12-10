@@ -15,17 +15,17 @@
 #     systemdUtils types NixOS uses). A ZFS dataset can therefore be mounted
 #     at /tmp, and the unit is a real `tmp.mount` in /etc/systemd/system,
 #     which has higher precedence than the distro's fstab-generated unit --
-#     that is how the Elitebook's hand-written tmpfs fstab line is displaced
+#     that is how a hand-written tmpfs fstab line is displaced
 #     without editing /etc/fstab.
 #   - There is no `boot.tmp` surface at all: system-manager cannot create a
 #     tmpfs mount itself, and cannot stop a distro from mounting one. That is
 #     why `tmp.disk.enable` REQUIRES `zfsDataset` on this backend (assertion
 #     below). A distro whose /tmp is already a directory on the root
-#     filesystem needs no mount declaration at all; a host whose /tmp is
-#     mounted by liblxc (archlxc) is out of this module's mount ownership.
+#     filesystem needs no mount declaration at all; an LXC container whose /tmp is
+#     mounted by liblxc is out of this module's mount ownership.
 #
 # ORDERING: the ZFS dataset only exists after zfs-mount.service has imported
-# the pool, and on the Elitebook `solid` is not the root filesystem. The unit
+# the pool, and on a distro-managed host the pool is typically not the root filesystem. The unit
 # therefore Requires/After zfs-mount.service (the same contract the existing
 # fstab binds use via x-systemd.requires), and stays wanted by local-fs.target
 # so it mounts before the services that RequiresMountsFor=/tmp.
@@ -90,7 +90,7 @@ in
       zfsDataset = mkOption {
         type = types.nullOr types.str;
         default = null;
-        example = "solid/system/tmp";
+        example = "tank/system/tmp";
         description = ''
           ZFS dataset to mount at `/tmp`. Required when `tmp.disk.enable` is
           true on this backend. The dataset must already exist with

@@ -14,9 +14,9 @@
 #   sourced      a real upstream distro/kernel-doc default or bound,
 #                applied as-is, or a formula whose ENDPOINTS are sourced
 #                (the endpoints, not necessarily the taper between them).
-#   directed     a literal value the operator specified (quoted or closely
-#                paraphrased in rationale.md), applied as-is. Not this project's
-#                inference -- the number itself is his.
+#   directed     a literal value the operator specified (paraphrased in
+#                rationale.md), applied as-is. Not this project's
+#                inference -- the number itself is the operator's.
 #   extrapolated this project's own curve, cap, boundary placement, or causal
 #                story standing on or between sourced/directed anchors.
 #                Reasoned, not measured, and NOT something the operator said --
@@ -204,9 +204,9 @@ in
         # extrapolated -- [1], a full-RAM logical capacity for the dire
         # tiers; this allocates nothing until pages are actually swapped.
         compressionAlgorithm = "zstd(level=3)";
-        # directed -- the operator's explicit instruction: "make sure that
-        # everything up to a GB goes to zstd primary and done." 256M-1G
-        # share one shape: zstd(level=3) primary, no recompression at all.
+        # directed -- the operator's explicit instruction: everything up
+        # to 1 GB uses zstd as the primary algorithm and stops there.
+        # 256M-1G share one shape: zstd(level=3) primary, no recompression at all.
         # rationale.md [9].
         recompressionAlgorithm = null;
         recompressionTimerEnableByDefault = false;
@@ -255,7 +255,7 @@ in
       thp = thpTiers.tiny; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram"; # extrapolated -- [1], full-RAM logical capacity
-        compressionAlgorithm = "zstd(level=3)"; # directed, the operator: "everything up to a GB goes to zstd primary and done" -- [9]
+        compressionAlgorithm = "zstd(level=3)"; # directed, the operator: zstd as the primary algorithm up to 1 GB, nothing further -- [9]
         recompressionAlgorithm = null;
         recompressionTimerEnableByDefault = false;
         # 256M-1G all share this shape -- see the 256M block above. rationale.md [9].
@@ -279,7 +279,7 @@ in
       thp = thpTiers.tiny; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram"; # extrapolated -- [1], full-RAM logical capacity
-        compressionAlgorithm = "zstd(level=3)"; # directed -- [9], the operator: "we go for zstd directly"
+        compressionAlgorithm = "zstd(level=3)"; # directed -- [9], the operator: zstd directly
         recompressionAlgorithm = null;
         recompressionTimerEnableByDefault = false;
         # zstd-primary/no-recompression -- 256M-1G all share this shape. rationale.md [9], [11].
@@ -607,8 +607,8 @@ in
       thp = thpTiers.big; # tier boundary directed -- rationale.md [20]
       zram = {
         diskSizeExpr = "ram * 75 / 100"; # extrapolated -- [1], 96 GiB here, the operator's own directed correction (was 64 GiB)
-        compressionAlgorithm = "lz4"; # directed, the operator: "we should use lz4 and then zstd" -- [9]
-        # This is the tier corbet-server actually runs, and the one the EINVAL
+        compressionAlgorithm = "lz4"; # directed, the operator: lz4 primary, then zstd recompression -- [9]
+        # This is the tier a real 128G-class server actually runs, and the one the EINVAL
         # documented at 2G was measured on. Bare on purpose -- see 2G.
         recompressionAlgorithm = "zstd";
         recompressionTimerEnableByDefault = true; # extrapolated, low value -- [13]

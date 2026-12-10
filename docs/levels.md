@@ -99,11 +99,12 @@ mark what's sourced/directed vs extrapolated.
 
 All three small tiers now share one architecture: `zstd(level=3)` primary,
 **no recompression pass at all**. The operator's own instruction, applied
-as stated: "everything up to a GB goes to zstd primary and done." An
+as stated: everything up to 1 GB uses `zstd` as the primary algorithm and
+stops there. An
 earlier version of this design wrongly gave 256M/512M a cheap `lz4`-primary
 + recompression shape instead, over-applying a much narrower exception the
-operator described for the weakest possible CPU-bound hardware ("even then
-I am not sure") to the whole band — that was a real implementation mistake,
+operator described, with doubt, for the weakest possible CPU-bound hardware
+to the whole band — that was a real implementation mistake,
 caught and reverted, not a design change. `zram-size` is plain `ram` (100%
 of RAM) at all three; `watermark_scale_factor`
 stays at 200: any fixed percentage of a tiny zone is a tiny absolute number
@@ -195,12 +196,12 @@ running one huge, non-swap-shaped workload, the honest alternative is
 
 ### 128G — 96 GiB logical capacity
 
-The **`lz4` + recompression** architecture is directed here ("we should use
-lz4 and then zstd"), even though the host is reluctant — the same
+The **`lz4` + recompression** architecture is directed here (lz4 primary, then
+zstd recompression), even though the host is reluctant — the same
 compute-boundedness distinction covered in the 2G section above.
 
 `zram-size` here is **96 GiB** (`ram * 75 / 100` evaluated against 131072
-MiB), not 64 GiB — the operator's own direct correction ("96GB is better").
+MiB), not 64 GiB — the operator's own direct correction (up from 64 GiB).
 It is the same flat `ram * 75 / 100` logical-capacity policy used at every
 tier from 2G up. See:
 [rationale.md \[1\]](rationale.md#1-zram-disksize-curve).

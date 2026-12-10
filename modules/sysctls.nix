@@ -60,8 +60,8 @@ let
   activeLevelName = if cfg.level != null then cfg.level else builtins.head levelNames;
   activeLevel = levels.${activeLevelName};
 
-  # zswap's own flat swappiness -- directed, not extrapolated: the operator named 25 directly
-  # ("the only zswap box is the reference laptop"). A zswap cache miss is a REAL disk read, worse
+  # zswap's own flat swappiness -- directed, not extrapolated: the operator named 25 directly,
+  # as the figure of the only zswap box (the reference laptop). A zswap cache miss is a REAL disk read, worse
   # than the reluctant zram tiers' worst case, so it should be more reluctant still, not less --
   # and it's this project's one real production data point: the reference laptop runs zswap live
   # and independently converged on 25 for exactly this reason (a mixed LLM+browser workload that
@@ -132,13 +132,13 @@ let
 
   # extrapolated, HEDGED -- weaker evidence than the vfs_cache_pressure case
   # above, stated plainly rather than overclaimed. A real 128G-class server
-  # (reluctant) does run overcommit_memory=1 live, but grepping its own infra
-  # repo top to bottom finds NO file that sets it deliberately for that
-  # box -- it is plausibly just a k3s/Kubernetes convention (kubelet
+  # (reluctant) does run overcommit_memory=1 live, but grepping its own
+  # configuration repository top to bottom finds NO file that sets it
+  # deliberately for that box -- it is plausibly just a Kubernetes convention (kubelet
   # preflight commonly wants this) riding along for an unrelated reason, not
   # evidence of deliberate zram-tier memory-pressure design the way
-  # e2-micro's vfs_cache_pressure clearly is. Neither e2-micro nor
-  # vultr set this sysctl at all (both sit at the plain kernel
+  # the 1 GB VM's vfs_cache_pressure clearly is. Neither that VM nor
+  # the 512 MB VM set this sysctl at all (both sit at the plain kernel
   # default, 0). The MECHANISM argument still stands on its own regardless
   # of how the 128G-class server got there: reluctant tiers already carry the
   # PSI-gated swappiness relief valve ([17]) specifically to catch overflow

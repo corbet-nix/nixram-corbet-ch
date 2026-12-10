@@ -10,7 +10,7 @@
 # applied never**. The switch succeeded. The config on disk is right. The device is whatever the
 # last boot made it.
 #
-# Observed live 2026-07-27 on a 125 GiB host, 21.7 hours after a switch that had landed the same
+# Observed live on a 125 GiB host, 21.7 hours after a switch that had landed the same
 # day: declared `zram-size = ram * 75 / 100` (94.3 GiB) with an idle-recompression pass, running
 # 25.1 GiB with plain zstd and no recompression at all. A quarter of the declared capacity, and
 # nothing anywhere said so.

@@ -22,8 +22,7 @@
 #     auto-fix" philosophy applied here).
 #   - CachyOS ships a udev rule (`/usr/lib/udev/rules.d/30-zram.rules`) that
 #     DISABLES zswap the moment it detects any zram device -- confirmed
-#     directly from the reference laptop's own knowledge base
-#     (the reference deployment's own notes). A box can have the right
+#     directly on a CachyOS install. A box can have the right
 #     cmdline params AND still end up with zswap silently off if that rule
 #     isn't overridden. This check's failure message names that gotcha
 #     explicitly, not just "add these cmdline params" -- the same class of

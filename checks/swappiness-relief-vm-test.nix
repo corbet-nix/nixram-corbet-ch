@@ -307,7 +307,7 @@ pkgs.testers.nixosTest {
         # value while at rest. A write from outside -- a tuning experiment, a
         # privileged container on the shared kernel, a stray sysctl -w --
         # therefore stuck indefinitely while the unit kept reporting success.
-        # corbet-server was found live at 150 with 10 declared and the last
+        # A host was found live at 150 with 10 declared and the last
         # transition 12 days old, which is what this subtest pins.
         #
         # 150 deliberately, not some value below the relief ceiling: it is the

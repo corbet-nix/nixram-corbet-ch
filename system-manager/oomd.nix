@@ -48,7 +48,7 @@ let
 
   # Same override as modules/oomd.nix: zswap's real deployment cuts the
   # duration to 3s (from the shared 30s default), directed from the operator's
-  # "adapt to what it has now" instruction -- see rationale.md [10].
+  # instruction to adapt to what the host has now -- see rationale.md [10].
   zswapOomdPressureDurationSec = 3;
 
   pressureSliceConfig = {
